@@ -55,6 +55,9 @@ class Modelo:
 
 
 class Graham(Modelo):
+    def __init__(self, constante=22.5):
+        self.constante = constante
+
     def calcular(self, ativo):
         if ativo.tipo != "acao":
             return Resultado("Graham", None, "Modelo destinado a ações", ativo.preco)
@@ -62,8 +65,8 @@ class Graham(Modelo):
             return Resultado("Graham", None, "precisa de LPA e VPA", ativo.preco)
         if ativo.lpa <= 0 or ativo.vpa <= 0:
             return Resultado("Graham", None, "LPA e VPA precisam ser positivos", ativo.preco)
-        teto = math.sqrt(22.5 * ativo.lpa * ativo.vpa)
-        return Resultado("Graham", round(teto, 2), "LPA × VPA × 22,5 (raiz)", ativo.preco)
+        teto = math.sqrt(self.constante * ativo.lpa * ativo.vpa)
+        return Resultado("Graham", round(teto, 2), f"LPA × VPA × {self.constante:g} (raiz)", ativo.preco)
 
 
 class Bazin(Modelo):
@@ -107,8 +110,32 @@ class Gordon(Modelo):
 # --------------------------------------------------
 
 class Calculadora:
-    def __init__(self):
-        self.modelos = [Graham(), Bazin(), Gordon()]
+    def __init__(self, configuracao=None):
+        configuracao = configuracao or {}
+        self.configuracao = {
+            "graham_ativo": bool(configuracao.get("graham_ativo", True)),
+            "bazin_ativo": bool(configuracao.get("bazin_ativo", True)),
+            "gordon_ativo": bool(configuracao.get("gordon_ativo", True)),
+            "graham_k": float(configuracao.get("graham_k", 22.5)),
+            "bazin_taxa": float(configuracao.get("bazin_taxa", 0.06)),
+            "gordon_taxa": float(configuracao.get("gordon_taxa", 0.10)),
+            "gordon_crescimento": float(configuracao.get("gordon_crescimento", 0.03)),
+        }
+        self._montar_modelos()
+
+    def _montar_modelos(self):
+        c = self.configuracao
+        self.modelos = []
+        if c["graham_ativo"]:
+            self.modelos.append(Graham(c["graham_k"]))
+        if c["bazin_ativo"]:
+            self.modelos.append(Bazin(c["bazin_taxa"]))
+        if c["gordon_ativo"]:
+            self.modelos.append(Gordon(c["gordon_taxa"], c["gordon_crescimento"]))
+
+    def atualizar_configuracao(self, configuracao):
+        self.configuracao.update(configuracao)
+        self._montar_modelos()
 
     def analisar(self, ativo):
         resultados = []
