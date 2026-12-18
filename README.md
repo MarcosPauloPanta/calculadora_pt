@@ -1,124 +1,92 @@
-# Calculadora de Preço Teto
+# Valora — calculadora didática de estimativas para ativos
 
-Aplicativo desktop em Python para estudar ativos da B3, consultar dados online,
-estimar preços-teto e comparar resultados. Tkinter + Matplotlib + yfinance + brapi.
+Aplicativo desktop em Python para registrar ativos da B3, consultar dados públicos quando disponíveis, testar modelos editáveis e visualizar cenários. O sistema é educacional: os resultados dependem dos dados e premissas informados.
 
-## Rodar no Windows / IDLE
+## Autoria
 
-1. Baixe a branch `feat/base-calculadora-preco-teto` e extraia o ZIP.
-2. Se já cadastrou ativos, copie o seu `carteira.json` antigo para a nova pasta.
-3. No Shell do IDLE, execute **uma linha de cada vez**:
+- Integrante(s): **PREENCHER NOME COMPLETO E DRE; indicar se trabalho individual ou grupo**.
+- Contribuições: **PREENCHER com as contribuições reais de cada integrante**.
 
-   ```python
-   import sys, subprocess
-   ```
-   ```python
-   subprocess.check_call([sys.executable, "-m", "pip", "install", "matplotlib", "yfinance"])
-   ```
+## Requisitos
 
-4. Abra `app.py` no IDLE e pressione F5.
+- Python 3.10 ou superior; recomendado Windows 10/11 com Python recente.
+- Tkinter (incluído na instalação padrão do Python para Windows).
+- Dependências externas listadas em `requirements.txt`: Matplotlib, pandas e yfinance. Matplotlib desenha os gráficos; yfinance consulta o Yahoo Finance; pandas trata as tabelas temporais entregues pela fonte e é usado pelos testes controlados.
+- A consulta online precisa de internet e depende da disponibilidade do Yahoo Finance/brapi. Cadastro manual, cálculos, persistência local, exemplo e testes controlados não precisam de conta nem de serviço pago.
 
-Alternativamente, no terminal da pasta: `python -m pip install -r requirements.txt`
-e `python app.py`.
+## Instalar e executar
 
-## Como usar
+No Windows, abra o terminal na pasta extraída:
 
-- **Cadastro**: digite um ticker brasileiro (ex.: BBDC4, MXRF11 ou IVVB11),
-  clique em **Buscar online**, revise os campos, selecione o tipo do ativo
-  (especialmente os tickers terminados em 11) e clique em **Salvar ativo**.
-- **Carteira**: edite, analise, remova ou busque uma atualização de um ativo salvo.
-  Uma consulta não modifica o JSON até o usuário confirmar o salvamento.
-- **Análise**: resultados dos modelos e gráfico. **Histórico e indicadores**
-  mostra o último preço diário de cada mês, os proventos anuais e os
-  indicadores da última consulta.
-- **Comparar**: tabela de preço, mínimo, mediana, máximo, diferença percentual
-  e yield, com gráficos selecionáveis. Duplo clique abre a análise.
-- **Configuração**: modelos separados em abas, fórmulas, ajuda por campo e
-  referências do ativo selecionado. Compare g médio, mediano, CAGR, ROE,
-  payout e g sustentável (para ações). Use **Editar dados** ou **Editar ROE/payout**
-  e duplo clique nos exercícios para ajustes manuais. Atualize os ativos já
-  cadastrados para obter os novos dados. As premissas globais ficam em
-  `parametros.json`.
-- **Análise**: escolha entre modelos, preço histórico, proventos projetados,
-  sensibilidade do Gordon e cenário hipotético da mediana.
-- **Ver relatórios** no cadastro: busca Balanço, DRE e Fluxo de Caixa anuais
-  disponíveis no Yahoo Finance e permite exportar CSV.
-
-## Arquivos
-
-- `app.py`: interface e interação com a coleta online.
-- `api.py`: coleta, normalização e validação de dados. Usa Yahoo Finance e tenta
-  a brapi como fallback para cotação e indicadores básicos.
-- `calculadora.py`: classes, modelos e persistência.
-- `carteira.json`: dados locais, criado automaticamente. Não envie ao GitHub.
-- `parametros.json`: premissas escolhidas na aba Fórmulas.
-- `tests/`: testes de cálculo, JSON e coleta com dados simulados.
-
-## Fontes e premissas
-
-O [yfinance](https://github.com/ranaroussi/yfinance) é uma biblioteca não
-oficial para fins pessoais/educacionais. Não redistribua dados coletados sem
-verificar os direitos de uso. Não exige chave. Pode apresentar falhas ou dados
-incompletos, principalmente para FIIs. A coleta usa o último preço diário
-disponível (não uma cotação em tempo real); a fonte e a data aparecem na GUI.
-Quando o Yahoo não responder, a aplicação tenta a [brapi](https://brapi.dev/),
-que pode retornar cotação e alguns indicadores, mas não substitui os relatórios
-oficiais nem garante dividendos históricos completos.
-Os relatórios estruturados do Yahoo Finance **não** são documentos oficiais.
-Confira números relevantes no [portal de dados abertos da CVM](https://dados.cvm.gov.br/).
-
-Para os modelos com taxa anual, os proventos informados são **totais de 12 meses
-por ação/cota**, não pagamentos individuais. Na consulta, são agregados até
-três períodos anuais completos não sobrepostos, terminando na data do último
-preço disponível. Valores antigos do JSON permanecem guardados, mas os
-modelos de proventos exigem confirmação de periodicidade ao editar/salvar.
-Se a fonte não informar um dado, o formulário permite revisão manual.
-
-Graham é aplicado somente a ações; Bazin (yield de 6%) e Gordon (retorno de
-10% e crescimento de 3%) são estimativas experimentais de renda de ações e
-FIIs, não validação de qualidade financeira. As taxas são premissas fixas
-iniciais, editáveis. A projeção desconta os dividendos durante o horizonte
-explícito e o valor terminal, aplicando margem de segurança. ROE anual usa
-patrimônio médio de exercícios consecutivos; payout caixa é a razão entre
-dividendos pagos em caixa e lucro líquido positivo. Pode diferir do payout
-por ação do provedor. Dados indisponíveis aparecem em branco ou como travessão.
-ETFs possuem três referências independentes de dividendos:
-
-- **Patrimônio:** NAV por cota × (1 − desconto). NAV online, quando disponível
-  em reais, ou manual obtido junto à gestora do ETF.
-- **Histórico:** percentil configurável dos fechamentos mensais dentro de
-  uma janela (mínimo de três observações). É uma referência técnica.
-- **Cenário:** preço futuro estimado pelo usuário / (1 + retorno exigido)^anos.
-  O preço futuro, retorno e horizonte são registrados por ETF, em reais,
-  sem contar distribuições. Se faltar algum dado, o modelo fica indisponível.
-
-Na aba Configuração, selecione o ETF e abra **ETFs**. Os gráficos de histórico
-com referências e de cenário ajudam a visualizar os resultados. A mediana
-resume os modelos disponíveis e não é uma estimativa intrínseca do índice.
-
-Removemos
-limites artificiais vinculados à cotação que distorciam os resultados.
-A mediana não é garantia de preço justo nem indicação de compra.
-
-## Testes
-
-```bash
-python -m unittest discover -s tests -v
+```powershell
+py -m venv .venv
+.venv\Scripts\activate
+py -m pip install -r requirements.txt
+py app.py
 ```
 
-Os testes de coleta simulam respostas e não exigem acesso ao Yahoo. A consulta
-real depende da conexão e da disponibilidade do provedor.
+Também é possível abrir `app.py` no IDLE e pressionar F5, após instalar as dependências. Se `tkinter` não estiver disponível, instale uma distribuição Python que o inclua.
 
-### Controle dos gráficos e simulação
+## Reproduzir um cenário sem internet
 
-A configuração agora atualiza a prévia sem salvar a cada digitação. Use
-**Aplicar e recalcular** para persistir as escolhas ou **Ver análise** para
-salvar e abrir a análise. A guia Resultados explica indisponibilidades.
-Para ETFs, informe um alvo manualmente ou projete a cotação atual com g
-editável; o CAGR histórico do preço é somente uma referência, não previsão.
+```powershell
+py exemplo.py
+```
 
-Nos gráficos, escolha 12, 24, 36 ou 60 meses, alterne grade e valores,
-use zoom/deslocamento e salve imagens pela barra de ferramentas. Nos
-cenários, ± p.p. altera a amplitude das taxas; pressione Enter para
-aplicar. A comparação base 100 utiliza somente meses comuns aos ativos
-com séries disponíveis e não contabiliza separadamente dividendos.
+O ativo `DEMO3` é inteiramente fictício. Com preço R$ 10,00, proventos anuais de R$ 0,60, R$ 0,75 e R$ 0,90, LPA R$ 1,20 e VPA R$ 8,00, a configuração inicial calcula Graham R$ 14,70, Bazin R$ 12,50, Gordon R$ 13,24 e Projeção R$ 11,53. A média é R$ 12,99 e a mediana R$ 12,87. São saídas do cenário ilustrativo, não dados de mercado.
+
+## Executar os testes
+
+```powershell
+py -m unittest discover -s tests -v
+```
+
+Os testes usam dados controlados e simulam o provedor; não precisam acessar a internet. O exemplo acima verifica também um fluxo completo da lógica sem interface gráfica.
+
+## Estrutura
+
+```text
+Valora/
+├── app.py                 # Interface Tkinter; entrada da aplicação
+├── api.py                 # Integração opcional com Yahoo/brapi e normalização
+├── calculadora.py         # Ativos, contrato dos modelos, cálculos e carteira JSON
+├── exemplo.py             # Cenário didático reproduzível offline
+├── requirements.txt       # Dependências Python
+├── README.md
+└── tests/
+    ├── test_api.py        # Coleta simulada, normalização e casos de falha
+    └── test_calculadora.py # Modelos, contrato, persistência e cenários
+```
+
+## Organização do código
+
+- `Ativo` contém os dados do instrumento. `Resultado` registra o valor calculado (quando disponível), o preço de referência e uma nota explicativa.
+- `Modelo` é uma classe abstrata com o contrato `calcular(ativo) -> Resultado`. Graham, Bazin, Gordon, ProjeçãoDividendos, ETFPatrimonio, ETFHistorico e ETFCenario implementam esse contrato; `Calculadora` percorre a coleção de modelos e os chama por meio da mesma operação, demonstrando polimorfismo.
+- `Calculadora` compõe os modelos habilitados e concentra a seleção e o consenso. `Carteira` lê e grava os ativos em JSON. `app.py` apresenta controles e resultados; `api.py` concentra a integração externa.
+
+## Uso e dados
+
+Na aba **Cadastro**, consulte ou informe os campos e confirme o salvamento. **Carteira** lista os ativos persistidos. **Análise** mostra estimativas por modelo e gráficos; **Comparar** apresenta métricas da carteira. Em **Configuração**, as premissas são editáveis e os resultados têm prévia. Consultas online não gravam alterações na carteira até confirmação explícita. `carteira.json` e `parametros.json` são criados localmente; não compartilhe carteira com dados pessoais.
+
+A coleta é opcional. O módulo usa yfinance para buscar preço, histórico, indicadores e demonstrativos estruturados e tenta brapi como alternativa para cotação básica. As fontes podem omitir ou alterar campos e podem falhar; o aplicativo informa indisponibilidades em vez de inventar valores. Os demonstrativos do Yahoo não são documentos oficiais. Confira dados relevantes em fontes oficiais da CVM e das empresas.
+
+Graham é aplicado a ações; Bazin e Gordon são modelos de proventos configuráveis. Projeção desconta fluxos estimados e valor terminal. ETFs usam referências distintas: NAV em reais (se existir ou for informado), percentil histórico de fechamentos ou cenário de preço futuro digitado/projetado. CAGR histórico refere-se somente à variação de preço, sem distribuições; cenários são hipóteses, não previsões. Comparação base 100 exige meses comuns aos ativos e não soma dividendos.
+
+## Limitações conhecidas
+
+- A interface foi desenvolvida em Tkinter e a coleta de dados depende de provedores públicos sem garantia de disponibilidade ou estabilidade.
+- A cotação não é em tempo real. A classe de ativo pode exigir confirmação, sobretudo para tickers terminados em 11.
+- Dados e relatórios podem estar incompletos; NAV, crescimento e preço futuro podem precisar de entrada ou revisão manual.
+- A validação automatizada cobre regras de domínio e adaptadores simulados. A coleta real depende de rede e ainda deve ser repetida em outro computador antes da entrega final.
+- A execução da GUI e a exportação de gráficos precisam ser confirmadas no computador Windows que será usado na demonstração/entrega.
+
+## Referências de software e dados
+
+- Python: https://docs.python.org/3/
+- Tkinter: https://docs.python.org/3/library/tkinter.html
+- Matplotlib: https://matplotlib.org/stable/
+- yfinance: https://github.com/ranaroussi/yfinance
+- brapi: https://brapi.dev/docs
+- CVM Dados Abertos: https://dados.cvm.gov.br/
+
+O uso de yfinance é feito por uma biblioteca não oficial. Consulte os termos das fontes antes de redistribuir dados coletados. Nenhum dado coletado deve ser tratado como recomendação de investimento.

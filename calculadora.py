@@ -6,6 +6,7 @@ Abra este arquivo no IDLE e aperte F5.
 import json
 import math
 import statistics
+from abc import ABC, abstractmethod
 from pathlib import Path
 
 
@@ -127,10 +128,17 @@ class Resultado:
 # Cada modelo calcula o preço teto de uma maneira.
 # --------------------------------------------------
 
-class Modelo:
+class Modelo(ABC):
+    """Contrato dos modelos: calcular(Ativo) devolve um Resultado.
+
+    Implementações devem explicar indisponibilidade em Resultado.nota e não
+    alterar o estado do ativo recebido.
+    """
+
+    @abstractmethod
     def calcular(self, ativo):
-        # Este método será reescrito pelas classes filhas.
-        pass
+        """Calcula uma estimativa ou devolve Resultado sem teto e com motivo."""
+        raise NotImplementedError
 
 
 class Graham(Modelo):
@@ -448,165 +456,3 @@ class Carteira:
         return True
 
 
-# --------------------------------------------------
-# 6. ENTRADA DE DADOS
-# Tudo é digitado manualmente pelo usuário.
-# --------------------------------------------------
-
-def cadastrar_ativo():
-    ticker = input("Ticker: ")
-    tipo = input("Tipo (acao/fii/etf): ").lower()
-    preco = float(input("Preço atual: ").replace(",", "."))
-
-    texto_dividendos = input(
-        "Dividendos TOTAIS de cada ano, do mais antigo ao recente, separados por ponto e vírgula: "
-    )
-
-    dividendos = []
-
-    if texto_dividendos.strip() != "":
-        partes = texto_dividendos.split(";")
-
-        for parte in partes:
-            dividendos.append(float(parte.strip().replace(",", ".")))
-
-    texto_lpa = input("LPA (deixe vazio se não tiver): ")
-    texto_vpa = input("VPA (deixe vazio se não tiver): ")
-
-    if texto_lpa.strip() == "":
-        lpa = None
-    else:
-        lpa = float(texto_lpa.replace(",", "."))
-
-    if texto_vpa.strip() == "":
-        vpa = None
-    else:
-        vpa = float(texto_vpa.replace(",", "."))
-
-    return Ativo(ticker, tipo, preco, dividendos, lpa, vpa)
-
-
-# --------------------------------------------------
-# 7. EXIBIR RESULTADOS
-# --------------------------------------------------
-
-def mostrar_resultado(ativo, calculadora):
-    resultados = calculadora.analisar(ativo)
-
-    print("\n", ativo.ticker, "-", ativo.tipo)
-    print("Preço atual: R$", ativo.preco)
-
-    for resultado in resultados:
-        if resultado.teto is None:
-            print(resultado.nome, ":", resultado.nota)
-        else:
-            margem = resultado.margem()
-
-            if ativo.preco <= resultado.teto:
-                situacao = "ABAIXO DO TETO"
-            else:
-                situacao = "ACIMA DO TETO"
-
-            print(
-                resultado.nome,
-                "| Preço teto: R$", resultado.teto,
-                "| Margem:", f"{margem:.1%}",
-                "|", situacao,
-                resultado.nota
-            )
-
-    consenso = calculadora.consenso(resultados)
-
-    if consenso is None:
-        print("Consenso: nenhum modelo válido.")
-    else:
-        media, mediana = consenso
-        print("Média dos tetos: R$", round(media, 2))
-        print("Mediana dos tetos: R$", round(mediana, 2))
-
-
-def comparar_carteira(carteira, calculadora):
-    ativos = carteira.listar()
-
-    if len(ativos) == 0:
-        print("Carteira vazia.")
-        return
-
-    for ativo in ativos:
-        print("\n-------------------------")
-        mostrar_resultado(ativo, calculadora)
-
-
-# --------------------------------------------------
-# 8. MENU PRINCIPAL
-# --------------------------------------------------
-
-def menu():
-    carteira = Carteira()
-    calculadora = Calculadora()
-
-    while True:
-        print("""
-=== CALCULADORA DE PREÇO TETO ===
-
-1 - Cadastrar ativo e calcular
-2 - Calcular ativo salvo
-3 - Listar carteira
-4 - Comparar carteira
-5 - Remover ativo
-0 - Sair
-""")
-
-        opcao = input("Escolha uma opção: ")
-
-        try:
-            if opcao == "1":
-                ativo = cadastrar_ativo()
-                carteira.salvar(ativo)
-                print("Ativo cadastrado!")
-                mostrar_resultado(ativo, calculadora)
-
-            elif opcao == "2":
-                ticker = input("Digite o ticker: ")
-                ativo = carteira.buscar(ticker)
-
-                if ativo is None:
-                    print("Ativo não encontrado.")
-                else:
-                    mostrar_resultado(ativo, calculadora)
-
-            elif opcao == "3":
-                ativos = carteira.listar()
-
-                if len(ativos) == 0:
-                    print("Carteira vazia.")
-                else:
-                    for ativo in ativos:
-                        print(ativo.ticker, "-", ativo.tipo, "- R$", ativo.preco)
-
-            elif opcao == "4":
-                comparar_carteira(carteira, calculadora)
-
-            elif opcao == "5":
-                ticker = input("Digite o ticker que deseja remover: ")
-
-                if carteira.remover(ticker):
-                    print("Ativo removido.")
-                else:
-                    print("Ativo não encontrado.")
-
-            elif opcao == "0":
-                print("Até logo!")
-                break
-
-            else:
-                print("Opção inválida.")
-
-        except ValueError:
-            print("Erro: digite um número válido.")
-        except (KeyError, TypeError):
-            print("Erro ao ler os dados salvos da carteira.")
-
-
-if __name__ == "__main__":
-    menu()

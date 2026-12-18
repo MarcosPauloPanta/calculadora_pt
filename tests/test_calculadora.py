@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from calculadora import Ativo, Bazin, Carteira, Calculadora, Gordon, Graham, ProjecaoDividendos, referencias, referencias_etf, cotacoes_mensais, crescimento_historico
+from calculadora import Ativo, Bazin, Carteira, Calculadora, Gordon, Graham, Modelo, Resultado, ProjecaoDividendos, referencias, referencias_etf, cotacoes_mensais, crescimento_historico
 
 
 class ModelosTest(unittest.TestCase):
@@ -21,6 +21,19 @@ class ModelosTest(unittest.TestCase):
         self.assertEqual(n, 24)
         self.assertAlmostEqual(g, .1)
         self.assertEqual(crescimento_historico(ativo, 12), (None, 0))
+
+    def test_contrato_de_modelo_e_substituicao_polimorfica(self):
+        class ModeloControlado(Modelo):
+            def calcular(self, ativo):
+                return Resultado("Controlado", 7.5, "implementação de teste", ativo.preco)
+
+        with self.assertRaises(TypeError):
+            Modelo()
+        ativo = Ativo("TEST3", "acao", 10, [], None, None)
+        calculadora = Calculadora()
+        calculadora.modelos = [ModeloControlado()]
+        resultados = calculadora.analisar(ativo)
+        self.assertEqual([(r.nome, r.teto) for r in resultados], [("Controlado", 7.5)])
 
     def test_etfs_sem_dividendos(self):
         historico = [{"data": f"2026-0{i}", "preco": p} for i,p in enumerate([80, 100, 120, 140], 1)]
