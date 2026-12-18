@@ -79,11 +79,17 @@ def _buscar_brapi(ticker):
     """
     ticker = normalizar_ticker(ticker)
     url = f"https://brapi.dev/api/quote/{ticker}?fundamental=true"
-    requisicao = Request(url, headers={"User-Agent": "calculadora-pt/1.0"})
-    try:
-        with urlopen(requisicao, timeout=12) as resposta:
-            dados = json.load(resposta)
-    except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+    # Se o plano não liberar o histórico, ainda tentamos a cotação simples.
+    for endereco in (url + "&range=1y&interval=1mo", url):
+        requisicao = Request(endereco, headers={"User-Agent": "calculadora-pt/1.0"})
+        try:
+            with urlopen(requisicao, timeout=12) as resposta:
+                dados = json.load(resposta)
+            if dados.get("results"):
+                break
+        except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+            continue
+    else:
         return None
 
     resultados = dados.get("results") or []
@@ -95,7 +101,9 @@ def _buscar_brapi(ticker):
         return None
 
     tipo_fonte = str(item.get("quoteType") or item.get("type") or "").upper()
-    tipo = "fii" if "FII" in tipo_fonte or "REIT" in tipo_fonte else None
+    tipo = "etf" if tipo_fonte == "ETF" or ticker in ("SPXI11", "QBTC11") else None
+    if tipo is None and ("FII" in tipo_fonte or "REIT" in tipo_fonte):
+        tipo = "fii"
     if tipo is None and tipo_fonte in ("EQUITY", "STOCK", "ACAO"):
         tipo = "acao"
     if tipo is None and not ticker.endswith("11"):
@@ -106,6 +114,16 @@ def _buscar_brapi(ticker):
     avisos = ["Fonte: brapi. Revise os campos antes de salvar."]
     if lpa is None or vpa is None:
         avisos.append("A brapi não retornou LPA/VPA completos.")
+    serie = {}
+    for ponto in item.get("historicalDataPrice") or []:
+        fechamento = numero(ponto.get("close"))
+        if fechamento is None or fechamento <= 0:
+            continue
+        try:
+            mes = datetime.fromtimestamp(float(ponto["date"]), timezone.utc).strftime("%Y-%m")
+        except (KeyError, TypeError, ValueError, OverflowError, OSError):
+            continue
+        serie[mes] = fechamento
     return {
         "ticker": ticker,
         "nome": item.get("longName") or item.get("shortName") or ticker,
@@ -118,7 +136,7 @@ def _buscar_brapi(ticker):
         "periodos_dividendos": [],
         "lpa": lpa,
         "vpa": vpa,
-        "historico": [],
+        "historico": [{"data": mes, "preco": serie[mes]} for mes in sorted(serie)],
         "indicadores": {
             "ROE (%)": None,
             "Dívida/PL (%)": None,
@@ -182,7 +200,7 @@ def buscar_ativo(ticker, *, cliente=None):
     setor = str(info.get("industry", "")).upper()
     # Não classificar todos os códigos terminados em 11 como FII:
     # também existem ETFs e units. O usuário confirma o tipo.
-    if tipo_yahoo == "ETF":
+    if tipo_yahoo == "ETF" or ticker in ("SPXI11", "QBTC11"):
         tipo = "etf"
     elif "REIT" in setor or tipo_yahoo == "REIT":
         tipo = "fii"
@@ -229,6 +247,7 @@ def buscar_ativo(ticker, *, cliente=None):
     mensal = precos.groupby([precos.index.year, precos.index.month]).last()
     serie = [{"data": f"{ano:04d}-{mes:02d}", "preco": float(p)}
              for (ano, mes), p in mensal.items()]
+    nav = numero(info.get("navPrice")) if tipo == "etf" and moeda == "BRL" else None
 
     return {
         "ticker": ticker, "nome": info.get("longName") or info.get("shortName") or ticker,
@@ -238,7 +257,8 @@ def buscar_ativo(ticker, *, cliente=None):
         "consultado_em": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "dividendos": dividendos, "periodos_dividendos": periodos,
         "lpa": lpa, "vpa": vpa, "historico": serie,
-        "fundamentos_anuais": _fundamentos_anuais(cliente),
+        "nav": nav if nav is not None and nav > 0 else None,
+        "fundamentos_anuais": [] if tipo == "etf" else _fundamentos_anuais(cliente),
         "indicadores": {
             "ROE (%)": _percentual(info.get("returnOnEquity")),
             "Payout (%)": _percentual(info.get("payoutRatio")),

@@ -82,7 +82,21 @@ explícito e o valor terminal, aplicando margem de segurança. ROE anual usa
 patrimônio médio de exercícios consecutivos; payout caixa é a razão entre
 dividendos pagos em caixa e lucro líquido positivo. Pode diferir do payout
 por ação do provedor. Dados indisponíveis aparecem em branco ou como travessão.
-ETFs ainda não possuem modelo de valuation próprio. Removemos
+ETFs possuem três referências independentes de dividendos:
+
+- **Patrimônio:** NAV por cota × (1 − desconto). NAV online, quando disponível
+  em reais, ou manual obtido junto à gestora do ETF.
+- **Histórico:** percentil configurável dos fechamentos mensais dentro de
+  uma janela (mínimo de três observações). É uma referência técnica.
+- **Cenário:** preço futuro estimado pelo usuário / (1 + retorno exigido)^anos.
+  O preço futuro, retorno e horizonte são registrados por ETF, em reais,
+  sem contar distribuições. Se faltar algum dado, o modelo fica indisponível.
+
+Na aba Configuração, selecione o ETF e abra **ETFs**. Os gráficos de histórico
+com referências e de cenário ajudam a visualizar os resultados. A mediana
+resume os modelos disponíveis e não é uma estimativa intrínseca do índice.
+
+Removemos
 limites artificiais vinculados à cotação que distorciam os resultados.
 A mediana não é garantia de preço justo nem indicação de compra.
 

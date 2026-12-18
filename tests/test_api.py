@@ -50,6 +50,16 @@ class ApiTest(unittest.TestCase):
         dados = buscar_ativo("MXRF11", cliente=cliente)
         self.assertIsNone(dados["dividendos"])
 
+    def test_etfs_identificados_e_nav_em_reais(self):
+        cliente = YahooSimulado()
+        cliente.get_info = lambda: {"quoteType": "EQUITY", "currency": "BRL", "navPrice": 101.5}
+        for ticker in ("SPXI11", "QBTC11"):
+            dados = buscar_ativo(ticker, cliente=cliente)
+            self.assertEqual(dados["tipo"], "etf")
+            self.assertEqual(dados["nav"], 101.5)
+        cliente.get_info = lambda: {"quoteType": "ETF", "navPrice": 101.5}
+        self.assertIsNone(buscar_ativo("SPXI11", cliente=cliente)["nav"])
+
     def test_11_ambiguo(self):
         cliente = YahooSimulado()
         cliente.get_info = lambda: {"quoteType": "EQUITY"}

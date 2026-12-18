@@ -4,10 +4,34 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from calculadora import Ativo, Bazin, Carteira, Gordon, Graham, ProjecaoDividendos, referencias
+from calculadora import Ativo, Bazin, Carteira, Calculadora, Gordon, Graham, ProjecaoDividendos, referencias, referencias_etf
 
 
 class ModelosTest(unittest.TestCase):
+    def test_etfs_sem_dividendos(self):
+        historico = [{"data": f"2026-0{i}", "preco": p} for i,p in enumerate([80, 100, 120, 140], 1)]
+        for ticker in ("SPXI11", "QBTC11"):
+            with self.subTest(ticker=ticker):
+                ativo = Ativo(ticker, "etf", 110, [], None, None,
+                              {"historico": historico, "nav": 100,
+                               "etf_manuais": {"nav": 105, "alvo": 121, "taxa": .10, "anos": 2}})
+                calculadora = Calculadora({"etf_desconto": .10})
+                resultados = calculadora.analisar(ativo)
+                self.assertEqual([r.teto for r in resultados], [94.5, 95.0, 100.0])
+                self.assertEqual(calculadora.consenso(resultados)[1], 95)
+                self.assertTrue(referencias_etf(ativo)["nav_manual"])
+
+    def test_etf_historico_sem_nav_ou_alvo(self):
+        ativo = Ativo("QBTC11", "etf", 15, [], None, None,
+                      {"historico": [{"data": "2025-01", "preco": 1},
+                                     {"data": "2026-01", "preco": 10},
+                                     {"data": "2026-02", "preco": 20},
+                                     {"data": "2026-03", "preco": 30}]})
+        resultados = Calculadora().analisar(ativo)
+        self.assertEqual([r.teto for r in resultados], [None, 15.0, None])
+        self.assertEqual(Calculadora({"etf_historico_ativo":False}).consenso(
+            Calculadora({"etf_historico_ativo":False}).analisar(ativo)), None)
+
     def test_projecao_desconta_fluxos_e_terminal(self):
         ativo = Ativo("TEST3", "acao", 20, [1.0], 2, 10)
         # Crescimento inicial e terminal iguais reproduzem Gordon antes da margem.

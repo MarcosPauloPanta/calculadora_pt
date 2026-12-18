@@ -16,7 +16,7 @@ import math
 
 from api import buscar_ativo, buscar_relatorios, normalizar_ticker
 
-from calculadora import Ativo, Carteira, Calculadora, referencias
+from calculadora import Ativo, Carteira, Calculadora, referencias, referencias_etf, historico_etf
 
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
@@ -25,9 +25,9 @@ from matplotlib.figure import Figure
 class Aplicativo:
     def __init__(self, raiz):
         self.raiz = raiz
-        self.raiz.title("Calculadora de Preço Teto")
-        self.raiz.geometry("1050x700")
-        self.raiz.minsize(850, 580)
+        self.raiz.title("Preço teto | Análise de ativos")
+        self.raiz.geometry("1120x760")
+        self.raiz.minsize(900, 640)
 
         self.carteira = Carteira(Path(__file__).resolve().with_name("carteira.json"))
         self.arquivo_parametros = Path(__file__).resolve().with_name("parametros.json")
@@ -51,29 +51,29 @@ class Aplicativo:
         except tk.TclError:
             pass
         # Paleta centralizada: altere aqui as cores da interface.
-        fundo = "#F5F6FA"
-        texto = "#182335"
-        azul = "#2563EB"
+        fundo = "#F1F5F4"
+        texto = "#19332E"
+        azul = "#087F70"
         self.raiz.configure(bg=fundo)
         estilo.configure(".", font=("Segoe UI", 11), background=fundo, foreground=texto)
         estilo.configure("TFrame", background=fundo)
         estilo.configure("TLabel", background=fundo)
-        estilo.configure("Treeview", rowheight=40, background="white",
+        estilo.configure("Treeview", rowheight=33, background="white",
                          fieldbackground="white", borderwidth=0)
         estilo.configure("Treeview.Heading", font=("Segoe UI", 10, "bold"),
-                         background="#E8EDF5", relief="flat", padding=10)
-        estilo.map("Treeview", background=[("selected", "#DBEAFE")],
+                         background="#E2ECE8", relief="flat", padding=8)
+        estilo.map("Treeview", background=[("selected", "#D0EAE2")],
                    foreground=[("selected", texto)])
         estilo.configure("TButton", padding=(14, 10), relief="flat",
-                         background="#E8EDF5", borderwidth=0)
-        estilo.map("TButton", background=[("active", "#D8E2F0")])
+                         background="#E0EBE7", borderwidth=0)
+        estilo.map("TButton", background=[("active", "#CBE2DB")])
         estilo.configure("Principal.TButton", background=azul, foreground="white")
-        estilo.map("Principal.TButton", background=[("active", "#1D4ED8")])
+        estilo.map("Principal.TButton", background=[("active", "#066357")])
         estilo.configure("TEntry", padding=8, fieldbackground="white")
         estilo.configure("TCombobox", padding=8)
         estilo.configure("TNotebook", borderwidth=0, background=fundo)
-        estilo.configure("TNotebook.Tab", padding=(22, 12), background=fundo)
-        estilo.map("TNotebook.Tab", background=[("selected", "#DBEAFE")],
+        estilo.configure("TNotebook.Tab", padding=(19, 10), background=fundo)
+        estilo.map("TNotebook.Tab", background=[("selected", "#D0EAE2")],
                    foreground=[("selected", azul)])
         estilo.configure("Titulo.TLabel", font=("Segoe UI", 19, "bold"))
         estilo.configure("Subtitulo.TLabel", font=("Segoe UI", 10), foreground="#64748B")
@@ -81,19 +81,27 @@ class Aplicativo:
         estilo.configure("Dados.TNotebook.Tab", padding=(8, 6))
         estilo.configure("Ajuda.TButton", padding=(4, 3))
         estilo.configure("Premissa.TEntry", padding=4)
+        estilo.configure("Topo.TFrame", background="#173D36")
+        estilo.configure("Marca.TLabel", background="#173D36", foreground="#FFFFFF", font=("Segoe UI", 22, "bold"))
+        estilo.configure("Topo.TLabel", background="#173D36", foreground="#BCE0D5", font=("Segoe UI", 10))
+        estilo.configure("Cartao.TFrame", background="white")
+        estilo.configure("CartaoTitulo.TLabel", background="white", foreground="#556C65", font=("Segoe UI", 10))
+        estilo.configure("CartaoValor.TLabel", background="white", foreground=texto, font=("Segoe UI", 19, "bold"))
+        estilo.configure("Positivo.CartaoValor.TLabel", foreground="#087F70")
+        estilo.configure("Negativo.CartaoValor.TLabel", foreground="#B34A50")
 
     def _montar_interface(self):
-        topo = ttk.Frame(self.raiz, padding=(18, 14))
+        topo = ttk.Frame(self.raiz, padding=(23, 13), style="Topo.TFrame")
         topo.pack(fill="x")
-        ttk.Label(topo, text="Preço teto", style="Titulo.TLabel").pack(anchor="w")
+        ttk.Label(topo, text="Valora", style="Marca.TLabel").pack(anchor="w")
         ttk.Label(
             topo,
-            text="Sua carteira, seus cálculos.",
-            style="Subtitulo.TLabel",
+            text="Estude seus ativos · compare preços · explore cenários",
+            style="Topo.TLabel",
         ).pack(anchor="w", pady=(3, 0))
 
         self.abas = ttk.Notebook(self.raiz)
-        self.abas.pack(fill="both", expand=True, padx=14, pady=(0, 14))
+        self.abas.pack(fill="both", expand=True, padx=18, pady=(10, 14))
 
         self.aba_carteira = ttk.Frame(self.abas, padding=12)
         self.aba_cadastro = ttk.Frame(self.abas, padding=12)
@@ -139,6 +147,7 @@ class Aplicativo:
         conteudo.columnconfigure(1, weight=1, uniform="painel")
         conteudo.rowconfigure(0, weight=1)
         modelos_abas = ttk.Notebook(conteudo, style="Dados.TNotebook")
+        self.abas_modelos = modelos_abas
         modelos_abas.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         dados_abas = ttk.Notebook(conteudo, style="Dados.TNotebook")
         dados_abas.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
@@ -147,6 +156,7 @@ class Aplicativo:
             ("indicadores", "Indicadores", ("Indicador", "Valor")),
             ("proventos", "Proventos", ("Fim do período", "R$/ação", "g anual")),
             ("fundamentos", "Exercícios", ("Data", "ROE", "Payout caixa", "LPA")),
+            ("cotacoes", "Cotações", ("Mês", "Preço (R$)")),
         ):
             aba = ttk.Frame(dados_abas, padding=4)
             dados_abas.add(aba, text=nome)
@@ -210,11 +220,91 @@ class Aplicativo:
                 opcoes.grid(row=9, column=0, sticky="w")
                 destino = "gordon_crescimento" if nome == "Gordon" else "projecao_crescimento"
                 ttk.Button(card, text="Usar g", style="Ajuda.TButton", command=lambda o=opcoes, d=destino: self._usar_crescimento(o, d)).grid(row=9, column=1, columnspan=2, sticky="e")
+        self.aba_etf = ttk.Frame(modelos_abas, padding=10)
+        modelos_abas.add(self.aba_etf, text="ETFs")
+        self._montar_configuracao_etf(c, ajuda)
         rodape = ttk.Frame(self.aba_parametros)
         rodape.pack(fill="x", pady=(5, 0))
         ttk.Button(rodape, text="Aplicar e recalcular", style="Principal.TButton", command=self.aplicar_parametros).pack(side="left")
         self.status_parametros = tk.StringVar(value="")
         ttk.Label(rodape, textvariable=self.status_parametros, style="Subtitulo.TLabel").pack(side="left", padx=10)
+
+    def _montar_configuracao_etf(self, c, ajuda):
+        card = self.aba_etf
+        card.columnconfigure(0, weight=1)
+        for linha, (chave, nome, formula, dica) in enumerate((
+            ("etf_nav_ativo", "Patrimônio por cota (NAV)", "Teto = NAV × (1 − desconto)", "Compara com o patrimônio líquido por cota. NAV acompanha o valor dos ativos do fundo, que pode cair. Confira a data e a moeda."),
+            ("etf_historico_ativo", "Faixa histórica", "Teto = percentil P dos fechamentos", "P25 indica um nível dentro do quarto inferior dos preços observados. É referência técnica, não valor intrínseco."),
+            ("etf_cenario_ativo", "Retorno exigido", "Teto = preço futuro ÷ (1 + k)ⁿ", "Simulação de retorno por valorização, sem distribuições. Informe preço futuro em reais, prazo e retorno anual para cada ETF."),
+        )):
+            base = linha * 4
+            var = tk.BooleanVar(value=c[chave])
+            self.formulas[chave] = var
+            ttk.Checkbutton(card, text=nome, variable=var).grid(row=base, column=0, columnspan=2, sticky="w", pady=(4, 0))
+            ttk.Button(card, text="ⓘ", style="Ajuda.TButton", command=ajuda(nome, dica)).grid(row=base, column=2)
+            ttk.Label(card, text=formula, style="Subtitulo.TLabel").grid(row=base+1, column=0, columnspan=3, sticky="w")
+            campos = {
+                "etf_nav_ativo": [("etf_desconto", "Desconto (%)", c["etf_desconto"]*100)],
+                "etf_historico_ativo": [("etf_meses", "Janela (meses)", c["etf_meses"]), ("etf_percentil", "Percentil (0–100)", c["etf_percentil"])],
+                "etf_cenario_ativo": [],
+            }[chave]
+            for i, (key, titulo, valor) in enumerate(campos, base+2):
+                ttk.Label(card, text=titulo).grid(row=i, column=0, sticky="w")
+                entrada = ttk.Entry(card, width=9, style="Premissa.TEntry")
+                entrada.insert(0, f"{valor:g}".replace(".", ","))
+                entrada.grid(row=i, column=1, sticky="e")
+                self.formulas[key] = entrada
+        ttk.Button(card, text="Editar NAV e cenário do ETF", command=self._editar_etf, style="Principal.TButton").grid(row=10, column=0, columnspan=3, sticky="ew", pady=4)
+        self.referencias_campos["ETFs"] = tk.StringVar(value="Selecione um ETF.")
+        ttk.Label(card, textvariable=self.referencias_campos["ETFs"], wraplength=370, style="Subtitulo.TLabel").grid(row=11, column=0, columnspan=3, sticky="w")
+
+    def _editar_etf(self):
+        ativo = self._ativo_referencia()
+        if not ativo or ativo.tipo != "etf":
+            messagebox.showinfo("ETF", "Selecione um ativo do tipo ETF na configuração.")
+            return
+        janela = tk.Toplevel(self.raiz)
+        janela.title(f"{ativo.ticker} · Premissas do ETF")
+        janela.transient(self.raiz)
+        janela.grab_set()
+        quadro = ttk.Frame(janela, padding=18)
+        quadro.pack(fill="both", expand=True)
+        ttk.Label(quadro, text="Dados específicos deste ETF", style="Titulo.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
+        r = referencias_etf(ativo)
+        entradas = {}
+        for i, (chave, rotulo, valor) in enumerate((
+            ("nav", "NAV manual (R$ por cota)", r["nav"] if r["nav_manual"] else None),
+            ("alvo", "Preço futuro esperado (R$)", r["alvo"]),
+            ("taxa", "Retorno exigido k (% ao ano)", r["taxa"]*100),
+            ("anos", "Horizonte n (anos)", r["anos"]),
+        ), 1):
+            ttk.Label(quadro, text=rotulo).grid(row=i, column=0, sticky="w", pady=5, padx=(0, 10))
+            entrada = ttk.Entry(quadro, width=16)
+            entrada.grid(row=i, column=1)
+            if valor is not None:
+                entrada.insert(0, f"{valor:g}")
+            entradas[chave] = entrada
+        ttk.Label(quadro, text="NAV vazio usa a fonte online, quando disponível.\nPreço futuro vazio desativa o cálculo do cenário.\nUse estimativas em reais, inclusive o efeito cambial.", style="Subtitulo.TLabel").grid(row=5, column=0, columnspan=2, sticky="w", pady=8)
+        def salvar():
+            try:
+                valores = {k: self._numero(e.get(), k, k in ("taxa", "anos")) for k,e in entradas.items()}
+                if any(valores[k] is not None and valores[k] <= 0 for k in ("nav", "alvo", "taxa")):
+                    raise ValueError("NAV, preço futuro e retorno precisam ser positivos.")
+                n = valores["anos"]
+                if not 1 <= n <= 50 or n != int(n):
+                    raise ValueError("Horizonte deve ser um número inteiro de 1 a 50 anos.")
+                valores["taxa"] /= 100
+                ativo.dados_online["ticker"] = ativo.ticker
+                ativo.dados_online["etf_manuais"] = {k: v for k,v in valores.items() if v is not None}
+                self.carteira.salvar(ativo)
+                if self.ticker_formulario == ativo.ticker:
+                    self.dados_online["etf_manuais"] = ativo.dados_online["etf_manuais"]
+                self.atualizar_carteira()
+                self.analisar(ativo, abrir=False)
+                janela.destroy()
+            except (ValueError, OSError) as erro:
+                messagebox.showerror("ETF", str(erro), parent=janela)
+        ttk.Button(quadro, text="Salvar e recalcular", style="Principal.TButton", command=salvar).grid(row=6, column=0, columnspan=2, sticky="ew")
 
     def _ativo_referencia(self):
         return next((a for a in self.ativos if a.ticker == self.referencia_ticker.get()), None)
@@ -245,15 +335,42 @@ class Aplicativo:
         def fmt(n, sufixo=""):
             return "—" if n is None else f"{n:.2f}{sufixo}".replace(".", ",")
         indicadores = self.tabelas_referencia["indicadores"]
-        for nome, valor in [
+        etf = referencias_etf(ativo)
+        precos = historico_etf(ativo, self.calculadora.configuracao["etf_meses"])
+        if ativo.tipo == "etf":
+            self.abas_modelos.select(self.aba_etf)
+            dados = [
+                ("Preço (R$)", fmt(ativo.preco)),
+                ("NAV (R$)", fmt(etf["nav"])),
+                ("Origem do NAV", "Manual" if etf["nav_manual"] else ("Yahoo · sem data confirmada" if etf["nav"] else "Indisponível")),
+                ("Ágio / desconto", fmt(etf["agio"], "%")),
+                ("Meses com cotação", len(precos)),
+                ("Mínimo da janela", fmt(min(precos) if precos else None)),
+                ("Mediana da janela", fmt(median(precos) if precos else None)),
+                ("Máximo da janela", fmt(max(precos) if precos else None)),
+                ("Preço futuro (R$)", fmt(etf["alvo"])),
+                ("Retorno exigido", fmt(etf["taxa"]*100, "%")),
+                ("Prazo (anos)", fmt(etf["anos"])),
+            ]
+        else:
+            if self.abas_modelos.select() == str(self.aba_etf):
+                self.abas_modelos.select(0)
+            dados = [
             ("Preço (R$)", fmt(ativo.preco)), ("LPA (R$)", fmt(ativo.lpa)), ("VPA (R$)", fmt(ativo.vpa)),
             ("P/L", fmt(r["pl"])), ("P/VP", fmt(r["pvp"])), ("Yield recente", fmt(r["yield"], "%")),
             ("Yield médio / preço atual", fmt(r["yield_medio"], "%")), ("ROE (12m)", fmt(r["roe"], "%")),
             ("Payout (12m)", fmt(r["payout"], "%")), ("g médio", fmt(r["media_g"], "%")),
             ("g mediano", fmt(r["mediana_g"], "%")), ("g composto (CAGR)", fmt(r["cagr"], "%")),
             ("g = ROE × retenção", fmt(r["sustentavel"], "%")),
-        ]:
+            ]
+        for nome, valor in dados:
             indicadores.insert("", "end", values=(nome, valor))
+        for item in reversed(ativo.dados_online.get("historico", [])):
+            self.tabelas_referencia["cotacoes"].insert("", "end", values=(item["data"], fmt(item["preco"])))
+        self.referencias_campos["ETFs"].set(
+            f"NAV R$ {fmt(etf['nav'])} · ágio {fmt(etf['agio'], '%')}\n"
+            f"{len(precos)} fechamentos na janela · mediana R$ {fmt(median(precos) if precos else None)}"
+            if ativo.tipo == "etf" else "Selecione um ETF.")
         periodos = ativo.dados_online.get("periodos_dividendos", [])
         datas = [p["fim"] for p in periodos] if [p["total"] for p in periodos] == ativo.dividendos else []
         if ativo.dividendos_anuais:
@@ -270,7 +387,8 @@ class Aplicativo:
             self.referencias_campos[nome].set(crescimento)
         dados = ativo.dados_online
         manual = " · ROE/payout ajustados manualmente" if dados.get("referencias_manuais") else ""
-        self.fonte_referencia.set(f"{ativo.ticker} · {dados.get('fonte', 'Dados manuais')} · {dados.get('data_preco', 'sem data')}{manual} | Payout anual = dividendos pagos em caixa / lucro. Duplo clique em exercício para editar (*).")
+        nota = "NAV é patrimônio por cota. Histórico e cenário são referências de entrada." if ativo.tipo == "etf" else "Payout anual = dividendos pagos em caixa / lucro. Duplo clique em exercício para editar (*)."
+        self.fonte_referencia.set(f"{ativo.ticker} · {dados.get('fonte', 'Dados manuais')} · {dados.get('data_preco', 'sem data')}{manual} | {nota}")
 
     def _editar_referencia(self):
         ativo = self._ativo_referencia()
@@ -360,6 +478,12 @@ class Aplicativo:
                 "projecao_anos": numero("projecao_anos"),
                 "projecao_margem": numero("projecao_margem") / 100,
                 "projecao_terminal": numero("projecao_terminal") / 100,
+                "etf_nav_ativo": self.formulas["etf_nav_ativo"].get(),
+                "etf_historico_ativo": self.formulas["etf_historico_ativo"].get(),
+                "etf_cenario_ativo": self.formulas["etf_cenario_ativo"].get(),
+                "etf_desconto": numero("etf_desconto") / 100,
+                "etf_meses": numero("etf_meses"),
+                "etf_percentil": numero("etf_percentil"),
             }
             if configuracao["graham_k"] <= 0 or configuracao["bazin_taxa"] <= 0:
                 raise ValueError("K e a taxa do Bazin precisam ser maiores que zero.")
@@ -372,7 +496,10 @@ class Aplicativo:
                 raise ValueError("Projeção: k > g final; crescimentos > -100%; horizonte inteiro de 1 a 50 anos.")
             if not 0 <= configuracao["projecao_margem"] < 1:
                 raise ValueError("A margem de segurança deve ficar entre 0% e 100%.")
-            if not any(configuracao[k] for k in ("graham_ativo", "bazin_ativo", "gordon_ativo", "projecao_ativa")):
+            meses = configuracao["etf_meses"]
+            if not 3 <= meses <= 60 or meses != int(meses) or not 0 <= configuracao["etf_percentil"] <= 100 or not 0 <= configuracao["etf_desconto"] < 1:
+                raise ValueError("ETFs: janela inteira de 3 a 60 meses, percentil de 0 a 100 e desconto de 0 a menos de 100%.")
+            if not any(configuracao[k] for k in ("graham_ativo", "bazin_ativo", "gordon_ativo", "projecao_ativa", "etf_nav_ativo", "etf_historico_ativo", "etf_cenario_ativo")):
                 raise ValueError("Escolha pelo menos um modelo.")
             self.parametros = configuracao
             self.calculadora.atualizar_configuracao(configuracao)
@@ -382,7 +509,7 @@ class Aplicativo:
             ativo = self._ativo_referencia() or self.ativo_analisado
             if ativo:
                 self.analisar(ativo, abrir=False)
-            self.gerar_comparacao()
+            self.atualizar_carteira()
         except (ValueError, OSError) as erro:
             messagebox.showerror("Parâmetros", str(erro))
 
@@ -393,14 +520,25 @@ class Aplicativo:
         ttk.Button(barra, text="Atualizar lista", command=self.atualizar_carteira).pack(side="right")
         ttk.Button(barra, text="+ Novo ativo", style="Principal.TButton", command=self.novo_ativo).pack(side="right", padx=6)
 
-        colunas = ("ticker", "tipo", "preco", "dividendos")
+        resumo = ttk.Frame(self.aba_carteira)
+        resumo.pack(fill="x", pady=(0, 12))
+        self.resumo_carteira = {}
+        for chave, titulo in (("total", "Ativos cadastrados"), ("acao", "Ações"), ("fii", "Fundos imobiliários"), ("etf", "ETFs")):
+            cartao = ttk.Frame(resumo, padding=(14, 8), style="Cartao.TFrame")
+            cartao.pack(side="left", fill="x", expand=True, padx=(0, 7))
+            ttk.Label(cartao, text=titulo, style="CartaoTitulo.TLabel").pack(anchor="w")
+            var = tk.StringVar(value="0")
+            self.resumo_carteira[chave] = var
+            ttk.Label(cartao, textvariable=var, style="CartaoValor.TLabel").pack(anchor="w")
+        colunas = ("ticker", "tipo", "preco", "mediana", "diferenca")
         self.tabela = ttk.Treeview(self.aba_carteira, columns=colunas, show="headings", height=15)
-        titulos = {"ticker": "Ticker", "tipo": "Tipo", "preco": "Preço atual", "dividendos": "Dividendos registrados"}
-        larguras = {"ticker": 130, "tipo": 130, "preco": 150, "dividendos": 220}
+        titulos = {"ticker": "Ticker", "tipo": "Tipo", "preco": "Preço atual", "mediana": "Mediana das estimativas", "diferenca": "Diferença (%)"}
+        larguras = {"ticker": 120, "tipo": 100, "preco": 135, "mediana": 200, "diferenca": 130}
         for coluna in colunas:
             self.tabela.heading(coluna, text=titulos[coluna])
             self.tabela.column(coluna, width=larguras[coluna], anchor="center")
         self.tabela.pack(fill="both", expand=True)
+        self.tabela.tag_configure("alternada", background="#F5F9F7")
         self.tabela.bind("<Double-1>", lambda evento: self.analisar_selecionado())
 
         rodape = ttk.Frame(self.aba_carteira)
@@ -467,18 +605,21 @@ class Aplicativo:
         painel = ttk.Frame(self.aba_analise)
         painel.pack(fill="x", pady=(0, 12))
         self.cartoes_analise = {}
-        for chave, titulo in (("preco", "Preço atual"), ("mediana", "Mediana dos tetos"), ("potencial", "Potencial até a mediana"), ("modelos", "Modelos válidos")):
-            cartao = ttk.Frame(painel, padding=(12, 9), relief="solid", borderwidth=1)
+        self.rotulos_cartoes = {}
+        for chave, titulo in (("preco", "Preço atual"), ("mediana", "Mediana das estimativas"), ("potencial", "Diferença até a mediana"), ("modelos", "Modelos válidos")):
+            cartao = ttk.Frame(painel, padding=(15, 12), style="Cartao.TFrame")
             cartao.pack(side="left", fill="x", expand=True, padx=(0, 8))
-            ttk.Label(cartao, text=titulo, style="Subtitulo.TLabel").pack(anchor="w")
+            ttk.Label(cartao, text=titulo, style="CartaoTitulo.TLabel").pack(anchor="w")
             valor = tk.StringVar(value="—")
             self.cartoes_analise[chave] = valor
-            ttk.Label(cartao, textvariable=valor, font=("Segoe UI", 15, "bold")).pack(anchor="w", pady=(5, 0))
+            rotulo = ttk.Label(cartao, textvariable=valor, style="CartaoValor.TLabel")
+            rotulo.pack(anchor="w", pady=(5, 0))
+            self.rotulos_cartoes[chave] = rotulo
 
         colunas = ("modelo", "teto", "margem", "situacao", "observacao")
         self.resultados_tabela = ttk.Treeview(self.aba_analise, columns=colunas, show="headings", height=4)
         nomes = {"modelo": "Modelo", "teto": "Preço teto", "margem": "Diferença para o teto", "situacao": "Situação", "observacao": "Observações"}
-        larguras = {"modelo": 130, "teto": 120, "margem": 160, "situacao": 150, "observacao": 360}
+        larguras = {"modelo": 145, "teto": 100, "margem": 130, "situacao": 125, "observacao": 330}
         for coluna in colunas:
             self.resultados_tabela.heading(coluna, text=nomes[coluna])
             self.resultados_tabela.column(coluna, width=larguras[coluna], anchor="w" if coluna == "observacao" else "center")
@@ -489,7 +630,7 @@ class Aplicativo:
         self.grafico_analise.current(0)
         self.grafico_analise.pack(anchor="w")
         self.grafico_analise.bind("<<ComboboxSelected>>", lambda _: self._desenhar_analise())
-        self.figura_analise = Figure(figsize=(7, 3.2), dpi=100)
+        self.figura_analise = Figure(figsize=(7, 3.2), dpi=100, facecolor="white")
         self.eixo_analise = self.figura_analise.add_subplot(111)
         self.canvas_analise = FigureCanvasTkAgg(self.figura_analise, master=self.aba_analise)
         self.canvas_analise.get_tk_widget().pack(fill="both", expand=True)
@@ -520,7 +661,7 @@ class Aplicativo:
         scroll.pack(side="right", fill="y")
         self.tabela_comparacao.pack(fill="x", expand=True)
         self.tabela_comparacao.bind("<Double-1>", lambda _: self._abrir_comparacao())
-        self.figura_comparacao = Figure(figsize=(8, 4.5), dpi=100)
+        self.figura_comparacao = Figure(figsize=(8, 4.5), dpi=100, facecolor="white")
         self.eixo_comparacao = self.figura_comparacao.add_subplot(111)
         self.canvas_comparacao = FigureCanvasTkAgg(self.figura_comparacao, master=self.aba_comparacao)
         self.canvas_comparacao.get_tk_widget().pack(fill="both", expand=True)
@@ -584,10 +725,17 @@ class Aplicativo:
 
         for item in self.tabela.get_children():
             self.tabela.delete(item)
-        for ativo in self.ativos:
+        self.resumo_carteira["total"].set(str(len(self.ativos)))
+        for tipo in ("acao", "fii", "etf"):
+            self.resumo_carteira[tipo].set(str(sum(a.tipo == tipo for a in self.ativos)))
+        for i, ativo in enumerate(self.ativos):
+            consenso = self.calculadora.consenso(self.calculadora.analisar(ativo))
+            meio = consenso[1] if consenso else None
             self.tabela.insert(
                 "", "end", iid=ativo.ticker,
-                values=(ativo.ticker, ativo.tipo.upper(), f"R$ {ativo.preco:.2f}", len(ativo.dividendos))
+                values=(ativo.ticker, {"acao":"AÇÃO", "fii":"FII", "etf":"ETF"}.get(ativo.tipo, ativo.tipo.upper()), f"R$ {ativo.preco:.2f}",
+                        "—" if meio is None else f"R$ {meio:.2f}", "—" if meio is None else f"{(meio/ativo.preco-1):+.1%}"),
+                tags=("alternada",) if i % 2 else ()
             )
         tickers = [a.ticker for a in self.ativos]
         anterior = self.referencia_ticker.get()
@@ -712,6 +860,11 @@ class Aplicativo:
                 dados["referencias_manuais"] = self.dados_online["referencias_manuais"]
             if iguais and self.dados_online.get("exercicios_manuais"):
                 dados["exercicios_manuais"] = self.dados_online["exercicios_manuais"]
+            if iguais and self.dados_online.get("etf_manuais"):
+                dados["etf_manuais"] = self.dados_online["etf_manuais"]
+            if iguais and not dados.get("historico") and self.dados_online.get("historico"):
+                dados["historico"] = self.dados_online["historico"]
+                dados["avisos"].append("Histórico anterior preservado; fonte não retornou novos fechamentos.")
             self.dados_online = dados
             self.ticker_formulario = ticker
             # Um valor antigo sem periodicidade conhecida exige confirmação
@@ -862,6 +1015,10 @@ class Aplicativo:
         self.referencia_ticker.set(ativo.ticker)
         self._atualizar_referencias()
         resultados = self.calculadora.analisar(ativo)
+        modos = ("Preços-teto", "Preço histórico", "Histórico e referências ETF", "Cenário de retorno ETF") if ativo.tipo == "etf" else ("Preços-teto", "Preço histórico", "Proventos e projeção", "Sensibilidade ao g (Gordon)", "Cenário da mediana")
+        self.grafico_analise.configure(values=modos)
+        if self.grafico_analise.get() not in modos:
+            self.grafico_analise.current(0)
         for item in self.resultados_tabela.get_children():
             self.resultados_tabela.delete(item)
 
@@ -888,17 +1045,18 @@ class Aplicativo:
             self.cartoes_analise["preco"].set(f"R$ {ativo.preco:.2f}")
             self.cartoes_analise["mediana"].set(f"R$ {mediana:.2f}")
             self.cartoes_analise["potencial"].set(f"{potencial:+.1%}")
+            self.rotulos_cartoes["potencial"].configure(style="Positivo.CartaoValor.TLabel" if potencial >= 0 else "Negativo.CartaoValor.TLabel")
             self.cartoes_analise["modelos"].set(f"{len(validos)} de {len(resultados)}")
-            self.resumo_var.set(
-                f"{ativo.ticker}  |  Preço atual: R$ {ativo.preco:.2f}  |  "
-                f"Leitura: {'abaixo' if potencial >= 0 else 'acima'} da mediana dos modelos válidos."
-            )
+            nota = "Mediana de referências distintas; não representa valor intrínseco." if ativo.tipo == "etf" else f"Preço {'abaixo' if potencial >= 0 else 'acima'} da mediana dos modelos válidos."
+            self.resumo_var.set(f"{ativo.ticker} · {ativo.tipo.upper()} | {nota}")
         else:
             self.cartoes_analise["preco"].set(f"R$ {ativo.preco:.2f}")
             self.cartoes_analise["mediana"].set("—")
             self.cartoes_analise["potencial"].set("—")
+            self.rotulos_cartoes["potencial"].configure(style="CartaoValor.TLabel")
             self.cartoes_analise["modelos"].set(f"0 de {len(resultados)}")
-            self.resumo_var.set(f"{ativo.ticker}  |  Preço atual: R$ {ativo.preco:.2f}  |  Nenhum modelo retornou preço-teto válido.")
+            nota = "Atualize o histórico ou informe NAV e cenário em Configuração > ETFs." if ativo.tipo == "etf" else "Nenhum modelo retornou preço-teto válido."
+            self.resumo_var.set(f"{ativo.ticker} · {ativo.tipo.upper()} | {nota}")
 
         self._desenhar_analise()
         if abrir:
@@ -917,11 +1075,26 @@ class Aplicativo:
         nomes = [r.nome for r in resultados if r.teto is not None]
         tetos = [r.teto for r in resultados if r.teto is not None]
         d = ativo.dividendos if ativo.dividendos_anuais else []
-        if modo == "Preço histórico" and ativo.dados_online.get("historico"):
+        if modo in ("Preço histórico", "Histórico e referências ETF") and ativo.dados_online.get("historico"):
             serie = ativo.dados_online["historico"]
-            eixo.plot([x["data"] for x in serie], [x["preco"] for x in serie], color="#2563EB")
+            valores = [x["preco"] for x in serie]
+            eixo.plot([x["data"] for x in serie], valores, color="#087F70", linewidth=2)
+            eixo.fill_between(range(len(serie)), valores, min(valores), color="#087F70", alpha=.09)
             eixo.set_xticks(range(0, len(serie), max(1, len(serie)//6)))
             eixo.set_title("Fechamentos mensais (R$)")
+            if modo == "Histórico e referências ETF":
+                for i, resultado in enumerate(r for r in resultados if r.teto is not None):
+                    eixo.axhline(resultado.teto, linestyle="--", color=("#C17E39", "#536E9C", "#864E84")[i], label=f"{resultado.nome} · R$ {resultado.teto:.2f}")
+                if tetos:
+                    eixo.legend(fontsize=8, frameon=False)
+        elif modo == "Cenário de retorno ETF" and referencias_etf(ativo)["alvo"]:
+            r = referencias_etf(ativo)
+            anos = list(range(1, int(r["anos"])+1))
+            eixo.plot(anos, [r["alvo"]/(1+r["taxa"])**ano for ano in anos], color="#087F70", marker="o", linewidth=2)
+            eixo.axhline(ativo.preco, linestyle="--", color="#64748B", label="Preço atual")
+            eixo.set_xlabel("Prazo até o preço futuro (anos)")
+            eixo.set_title(f"Preço de entrada para alvo de R$ {r['alvo']:.2f} e retorno de {r['taxa']:.1%} a.a.")
+            eixo.legend(frameon=False)
         elif modo == "Proventos e projeção" and d:
             anos = int(c["projecao_anos"])
             eixo.bar(range(1-len(d), 1), d, label="Histórico", color="#94A3B8")
@@ -946,7 +1119,7 @@ class Aplicativo:
             eixo.set_title("Mediana × (1+g)ⁿ — cenário hipotético (R$)")
         elif modo == "Preços-teto" and tetos:
             posicoes = list(range(len(tetos)))
-            self.eixo_analise.bar(posicoes, tetos, label="Preço teto", color="#2563EB")
+            self.eixo_analise.bar(posicoes, tetos, label="Preço teto", color="#087F70", width=.58)
             for i, teto in enumerate(tetos):
                 eixo.annotate(f"{teto:.2f}", (i, teto), ha="center", va="bottom", fontsize=9)
             self.eixo_analise.axhline(ativo.preco, linestyle="--", label="Preço atual", color="#64748B")
@@ -958,6 +1131,7 @@ class Aplicativo:
         else:
             self.eixo_analise.text(0.5, 0.5, "Sem dados suficientes para gerar o gráfico.", ha="center", va="center")
             self.eixo_analise.set_axis_off()
+        self._estilizar_grafico(eixo)
         self.figura_analise.tight_layout()
         self.canvas_analise.draw()
 
@@ -1013,13 +1187,14 @@ class Aplicativo:
                 self.eixo_comparacao.bar_label(barras, fmt="%.1f%%")
             else:
                 self.eixo_comparacao.bar([p - largura / 2 for p in posicoes], precos, largura, label="Preço atual", color="#94A3B8")
-                self.eixo_comparacao.bar([p + largura / 2 for p in posicoes], tetos, largura, label="Mediana dos tetos", color="#2563EB")
+                self.eixo_comparacao.bar([p + largura / 2 for p in posicoes], tetos, largura, label="Mediana dos tetos", color="#087F70")
             self.eixo_comparacao.set_xticks(posicoes, nomes, rotation=35, ha="right")
             self.eixo_comparacao.set_ylabel("%" if "%" in modo else "Preço (R$)")
             self.eixo_comparacao.set_title(modo)
             if modo in ("Preço e mediana", "Faixa dos modelos"):
                 self.eixo_comparacao.legend()
             self.eixo_comparacao.grid(axis="y", alpha=0.25)
+        self._estilizar_grafico(self.eixo_comparacao)
         self.figura_comparacao.tight_layout()
         self.canvas_comparacao.draw()
 
@@ -1029,6 +1204,20 @@ class Aplicativo:
             ativo = next((a for a in self.ativos if a.ticker == selecao[0]), None)
             if ativo:
                 self.analisar(ativo)
+
+    @staticmethod
+    def _estilizar_grafico(eixo):
+        eixo.set_facecolor("white")
+        eixo.set_axisbelow(True)
+        eixo.grid(axis="y", color="#DFE9E4", linewidth=.8)
+        for lado in ("top", "right", "left"):
+            eixo.spines[lado].set_visible(False)
+        eixo.spines["bottom"].set_color("#D2DFD9")
+        eixo.tick_params(axis="both", colors="#536A63", labelsize=9, length=0)
+        eixo.title.set_color("#19332E")
+        eixo.title.set_fontsize(12)
+        eixo.xaxis.label.set_color("#536A63")
+        eixo.yaxis.label.set_color("#536A63")
 
 
 def main():

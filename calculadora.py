@@ -62,6 +62,33 @@ def referencias(ativo):
     }
 
 
+def historico_etf(ativo, meses=12):
+    """Últimos fechamentos mensais válidos dentro da janela em meses."""
+    por_mes = {}
+    for item in ativo.dados_online.get("historico", []):
+        try:
+            ano, mes = map(int, item["data"].split("-"))
+            preco = float(item["preco"])
+            if 1 <= mes <= 12 and math.isfinite(preco) and preco > 0:
+                por_mes[ano * 12 + mes] = preco
+        except (ValueError, TypeError, KeyError):
+            continue
+    if not por_mes:
+        return []
+    ultimo = max(por_mes)
+    return [preco for mes, preco in sorted(por_mes.items()) if mes > ultimo - meses]
+
+
+def referencias_etf(ativo):
+    dados = ativo.dados_online
+    manuais = dados.get("etf_manuais", {})
+    nav = manuais.get("nav", dados.get("nav"))
+    return {"nav": nav, "nav_manual": "nav" in manuais,
+            "agio": 100 * (ativo.preco / nav - 1) if nav and nav > 0 else None,
+            "alvo": manuais.get("alvo"), "taxa": manuais.get("taxa", 0.10),
+            "anos": manuais.get("anos", 5)}
+
+
 # --------------------------------------------------
 # 2. CLASSE RESULTADO
 # Guarda o resultado de cada modelo.
@@ -167,6 +194,51 @@ class ProjecaoDividendos(Modelo):
         return Resultado("Projeção", round(teto, 2), nota, ativo.preco)
 
 
+class ETFPatrimonio(Modelo):
+    def __init__(self, margem=0):
+        self.margem = margem
+
+    def calcular(self, ativo):
+        nav = referencias_etf(ativo)["nav"] if ativo.tipo == "etf" else None
+        if nav is None or nav <= 0 or not math.isfinite(nav):
+            return Resultado("ETF · Patrimônio", None, "Informe o NAV por cota em reais", ativo.preco)
+        if not 0 <= self.margem < 1:
+            return Resultado("ETF · Patrimônio", None, "Revise o desconto", ativo.preco)
+        return Resultado("ETF · Patrimônio", round(nav * (1 - self.margem), 2),
+                         f"NAV R$ {nav:.2f} | desconto {self.margem:.1%}", ativo.preco)
+
+
+class ETFHistorico(Modelo):
+    def __init__(self, meses=12, percentil=25):
+        self.meses = meses
+        self.percentil = percentil
+
+    def calcular(self, ativo):
+        if not 3 <= self.meses <= 60 or not 0 <= self.percentil <= 100:
+            return Resultado("ETF · Histórico", None, "Revise a janela e o percentil", ativo.preco)
+        precos = sorted(historico_etf(ativo, self.meses)) if ativo.tipo == "etf" else []
+        if len(precos) < 3:
+            return Resultado("ETF · Histórico", None, "Busque histórico (mínimo de 3 meses)", ativo.preco)
+        posicao = (len(precos) - 1) * self.percentil / 100
+        inferior, superior = math.floor(posicao), math.ceil(posicao)
+        teto = precos[inferior] + (posicao - inferior) * (precos[superior] - precos[inferior])
+        return Resultado("ETF · Histórico", round(teto, 2),
+                         f"P{self.percentil:g} | {len(precos)} preços mensais; referência técnica", ativo.preco)
+
+
+class ETFCenario(Modelo):
+    def calcular(self, ativo):
+        r = referencias_etf(ativo)
+        alvo, k, n = r["alvo"], r["taxa"], r["anos"]
+        if ativo.tipo != "etf" or alvo is None or alvo <= 0:
+            return Resultado("ETF · Cenário", None, "Informe o preço futuro estimado do ETF", ativo.preco)
+        if not all(math.isfinite(v) for v in (alvo, k, n)) or k <= 0 or not 1 <= n <= 50 or n != int(n):
+            return Resultado("ETF · Cenário", None, "Revise preço futuro, retorno e prazo", ativo.preco)
+        teto = alvo / (1 + k) ** n
+        return Resultado("ETF · Cenário", round(teto, 2),
+                         f"Alvo R$ {alvo:.2f} | {k:.1%} a.a. | {n:g} anos", ativo.preco)
+
+
 # --------------------------------------------------
 # 4. CALCULADORA
 # Executa todos os modelos.
@@ -189,6 +261,12 @@ class Calculadora:
             "projecao_anos": float(configuracao.get("projecao_anos", 5)),
             "projecao_margem": float(configuracao.get("projecao_margem", 0.20)),
             "projecao_terminal": float(configuracao.get("projecao_terminal", 0.03)),
+            "etf_nav_ativo": bool(configuracao.get("etf_nav_ativo", True)),
+            "etf_historico_ativo": bool(configuracao.get("etf_historico_ativo", True)),
+            "etf_cenario_ativo": bool(configuracao.get("etf_cenario_ativo", True)),
+            "etf_desconto": float(configuracao.get("etf_desconto", 0)),
+            "etf_meses": float(configuracao.get("etf_meses", 12)),
+            "etf_percentil": float(configuracao.get("etf_percentil", 25)),
         }
         self._montar_modelos()
 
@@ -203,6 +281,13 @@ class Calculadora:
             self.modelos.append(Gordon(c["gordon_taxa"], c["gordon_crescimento"]))
         if c["projecao_ativa"]:
             self.modelos.append(ProjecaoDividendos(c["projecao_taxa"], c["projecao_crescimento"], c["projecao_anos"], c["projecao_margem"], c["projecao_terminal"]))
+        self.modelos_etf = []
+        if c["etf_nav_ativo"]:
+            self.modelos_etf.append(ETFPatrimonio(c["etf_desconto"]))
+        if c["etf_historico_ativo"]:
+            self.modelos_etf.append(ETFHistorico(c["etf_meses"], c["etf_percentil"]))
+        if c["etf_cenario_ativo"]:
+            self.modelos_etf.append(ETFCenario())
 
     def atualizar_configuracao(self, configuracao):
         self.configuracao.update(configuracao)
@@ -213,7 +298,7 @@ class Calculadora:
 
         # POLIMORFISMO:
         # Cada objeto da lista executa seu próprio método calcular().
-        for modelo in self.modelos:
+        for modelo in self.modelos_etf if ativo.tipo == "etf" else self.modelos:
             resultado = modelo.calcular(ativo)
             resultados.append(resultado)
 
