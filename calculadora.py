@@ -27,6 +27,41 @@ class Ativo:
         self.dividendos_anuais = dividendos_anuais
 
 
+def referencias(ativo):
+    """Dados observados para apoiar a escolha das premissas."""
+    indicadores = ativo.dados_online.get("indicadores", {})
+    ajustes = ativo.dados_online.get("referencias_manuais", {})
+    roe = ajustes.get("roe", indicadores.get("ROE (%)"))
+    payout = ajustes.get("payout", indicadores.get("Payout (%)"))
+    dividendos = ativo.dividendos if ativo.dividendos_anuais else []
+    taxas = [100 * (atual / anterior - 1) if anterior > 0 else None
+             for anterior, atual in zip(dividendos, dividendos[1:])]
+    periodos = ativo.dados_online.get("periodos_dividendos", [])
+    # Dados editados manualmente são registrados como períodos consecutivos.
+    if [p["total"] for p in periodos] == dividendos:
+        from datetime import date
+        for i in range(len(taxas)):
+            if not 300 <= (date.fromisoformat(periodos[i + 1]["fim"]) - date.fromisoformat(periodos[i]["fim"])).days <= 430:
+                taxas[i] = None
+    validas = [t for t in taxas if t is not None]
+    cagr = None
+    if len(dividendos) >= 2 and dividendos[0] > 0 and all(t is not None for t in taxas):
+        cagr = 100 * ((dividendos[-1] / dividendos[0]) ** (1 / len(taxas)) - 1)
+    sustentavel = None
+    if ativo.tipo == "acao" and roe is not None and payout is not None and roe >= 0 and 0 <= payout <= 100:
+        sustentavel = roe * (1 - payout / 100)
+    return {
+        "roe": roe, "payout": payout, "crescimento": taxas,
+        "media_g": statistics.mean(validas) if validas else None,
+        "mediana_g": statistics.median(validas) if validas else None,
+        "cagr": cagr, "sustentavel": sustentavel,
+        "yield": 100 * dividendos[-1] / ativo.preco if dividendos and ativo.preco > 0 else None,
+        "yield_medio": 100 * statistics.mean(dividendos) / ativo.preco if dividendos and ativo.preco > 0 else None,
+        "pl": ativo.preco / ativo.lpa if ativo.lpa and ativo.lpa > 0 else None,
+        "pvp": ativo.preco / ativo.vpa if ativo.vpa and ativo.vpa > 0 else None,
+    }
+
+
 # --------------------------------------------------
 # 2. CLASSE RESULTADO
 # Guarda o resultado de cada modelo.
@@ -106,21 +141,28 @@ class Gordon(Modelo):
 
 class ProjecaoDividendos(Modelo):
     """Projeta o último dividendo e aplica uma margem de segurança."""
-    def __init__(self, taxa=0.10, crescimento=0.05, anos=5, margem=0.20):
+    def __init__(self, taxa=0.10, crescimento=0.05, anos=5, margem=0.20, crescimento_terminal=0.03):
         self.taxa = taxa
         self.crescimento = crescimento
         self.anos = anos
         self.margem = margem
+        self.crescimento_terminal = crescimento_terminal
 
     def calcular(self, ativo):
         if ativo.tipo not in ("acao", "fii"):
             return Resultado("Projeção", None, "Aplicado a ações e FIIs", ativo.preco)
         if not ativo.dividendos_anuais or not ativo.dividendos or ativo.dividendos[-1] <= 0:
             return Resultado("Projeção", None, "Precisa do último dividendo anual", ativo.preco)
-        if self.taxa <= self.crescimento or self.crescimento <= -1 or self.anos <= 0:
+        if (self.taxa <= 0 or self.taxa <= self.crescimento_terminal
+                or min(self.crescimento, self.crescimento_terminal) <= -1
+                or not 1 <= self.anos <= 50 or self.anos != int(self.anos)
+                or not 0 <= self.margem < 1):
             return Resultado("Projeção", None, "Revise retorno, crescimento e anos", ativo.preco)
-        futuro = ativo.dividendos[-1] * (1 + self.crescimento) ** self.anos
-        teto = futuro / (self.taxa - self.crescimento) * (1 - self.margem)
+        dividendos = [ativo.dividendos[-1] * (1 + self.crescimento) ** ano
+                      for ano in range(1, int(self.anos) + 1)]
+        terminal = dividendos[-1] * (1 + self.crescimento_terminal) / (self.taxa - self.crescimento_terminal)
+        presente = sum(d / (1 + self.taxa) ** ano for ano, d in enumerate(dividendos, 1))
+        teto = (presente + terminal / (1 + self.taxa) ** self.anos) * (1 - self.margem)
         nota = f"{self.anos:g} anos | crescimento {self.crescimento:.1%} | margem {self.margem:.1%}"
         return Resultado("Projeção", round(teto, 2), nota, ativo.preco)
 
@@ -146,6 +188,7 @@ class Calculadora:
             "projecao_crescimento": float(configuracao.get("projecao_crescimento", 0.05)),
             "projecao_anos": float(configuracao.get("projecao_anos", 5)),
             "projecao_margem": float(configuracao.get("projecao_margem", 0.20)),
+            "projecao_terminal": float(configuracao.get("projecao_terminal", 0.03)),
         }
         self._montar_modelos()
 
@@ -159,7 +202,7 @@ class Calculadora:
         if c["gordon_ativo"]:
             self.modelos.append(Gordon(c["gordon_taxa"], c["gordon_crescimento"]))
         if c["projecao_ativa"]:
-            self.modelos.append(ProjecaoDividendos(c["projecao_taxa"], c["projecao_crescimento"], c["projecao_anos"], c["projecao_margem"]))
+            self.modelos.append(ProjecaoDividendos(c["projecao_taxa"], c["projecao_crescimento"], c["projecao_anos"], c["projecao_margem"], c["projecao_terminal"]))
 
     def atualizar_configuracao(self, configuracao):
         self.configuracao.update(configuracao)

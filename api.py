@@ -31,6 +31,46 @@ def _ticker(ticker):
     return yf.Ticker(normalizar_ticker(ticker) + ".SA")
 
 
+def _percentual(valor):
+    valor = numero(valor)
+    return None if valor is None else valor * 100
+
+
+def _fundamentos_anuais(cliente):
+    """Razões anuais dos demonstrativos, usando o mesmo exercício fiscal."""
+    tabelas = {}
+    for nome in ("income_stmt", "balance_sheet", "cashflow"):
+        try:
+            tabelas[nome] = getattr(cliente, nome)
+        except Exception:
+            continue
+    dre = tabelas.get("income_stmt")
+    if dre is None or dre.empty:
+        return []
+
+    def valor(tabela, conta, data):
+        try:
+            return numero(tabelas[tabela].loc[conta, data])
+        except (KeyError, AttributeError, TypeError):
+            return None
+
+    historico = []
+    datas = sorted(dre.columns)
+    for i, data in enumerate(datas):
+        lucro = valor("income_stmt", "Net Income", data)
+        pl = valor("balance_sheet", "Stockholders Equity", data)
+        anterior = valor("balance_sheet", "Stockholders Equity", datas[i - 1]) if i else None
+        pagos = valor("cashflow", "Cash Dividends Paid", data)
+        roe = None
+        if lucro is not None and pl is not None and anterior is not None and pl > 0 and anterior > 0 and 300 <= (data - datas[i - 1]).days <= 430:
+            roe = 100 * lucro / ((pl + anterior) / 2)
+        payout = -100 * pagos / lucro if lucro is not None and lucro > 0 and pagos is not None and pagos <= 0 else None
+        historico.append({"data": str(data)[:10], "roe": roe, "payout": payout,
+                          "lpa": valor("income_stmt", "Diluted EPS", data),
+                          "lucro": lucro, "pl": pl})
+    return historico
+
+
 def _buscar_brapi(ticker):
     """Fallback leve para cotação e indicadores públicos da brapi.
 
@@ -198,8 +238,10 @@ def buscar_ativo(ticker, *, cliente=None):
         "consultado_em": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "dividendos": dividendos, "periodos_dividendos": periodos,
         "lpa": lpa, "vpa": vpa, "historico": serie,
+        "fundamentos_anuais": _fundamentos_anuais(cliente),
         "indicadores": {
-            "ROE (%)": numero(info.get("returnOnEquity")) * 100 if numero(info.get("returnOnEquity")) is not None else None,
+            "ROE (%)": _percentual(info.get("returnOnEquity")),
+            "Payout (%)": _percentual(info.get("payoutRatio")),
             "Dívida/PL (%)": numero(info.get("debtToEquity")),
             "Receita (12m, moeda do relatório)": numero(info.get("totalRevenue")),
             "Dívida total (moeda do relatório)": numero(info.get("totalDebt")),

@@ -31,10 +31,16 @@ e `python app.py`.
 - **Análise**: resultados dos modelos e gráfico. **Histórico e indicadores**
   mostra o último preço diário de cada mês, os proventos anuais e os
   indicadores da última consulta.
-- **Comparar**: compara as medianas das estimativas válidas.
-- **Fórmulas**: permite ativar ou desativar Graham, Bazin e Gordon e alterar a
-  constante K, o yield exigido, o retorno exigido e o crescimento. As escolhas
-  ficam em `parametros.json`.
+- **Comparar**: tabela de preço, mínimo, mediana, máximo, diferença percentual
+  e yield, com gráficos selecionáveis. Duplo clique abre a análise.
+- **Configuração**: modelos separados em abas, fórmulas, ajuda por campo e
+  referências do ativo selecionado. Compare g médio, mediano, CAGR, ROE,
+  payout e g sustentável (para ações). Use **Editar dados** ou **Editar ROE/payout**
+  e duplo clique nos exercícios para ajustes manuais. Atualize os ativos já
+  cadastrados para obter os novos dados. As premissas globais ficam em
+  `parametros.json`.
+- **Análise**: escolha entre modelos, preço histórico, proventos projetados,
+  sensibilidade do Gordon e cenário hipotético da mediana.
 - **Ver relatórios** no cadastro: busca Balanço, DRE e Fluxo de Caixa anuais
   disponíveis no Yahoo Finance e permite exportar CSV.
 
@@ -71,7 +77,12 @@ Se a fonte não informar um dado, o formulário permite revisão manual.
 Graham é aplicado somente a ações; Bazin (yield de 6%) e Gordon (retorno de
 10% e crescimento de 3%) são estimativas experimentais de renda de ações e
 FIIs, não validação de qualidade financeira. As taxas são premissas fixas
-iniciais. ETFs ainda não possuem modelo de valuation próprio. Removemos
+iniciais, editáveis. A projeção desconta os dividendos durante o horizonte
+explícito e o valor terminal, aplicando margem de segurança. ROE anual usa
+patrimônio médio de exercícios consecutivos; payout caixa é a razão entre
+dividendos pagos em caixa e lucro líquido positivo. Pode diferir do payout
+por ação do provedor. Dados indisponíveis aparecem em branco ou como travessão.
+ETFs ainda não possuem modelo de valuation próprio. Removemos
 limites artificiais vinculados à cotação que distorciam os resultados.
 A mediana não é garantia de preço justo nem indicação de compra.
 

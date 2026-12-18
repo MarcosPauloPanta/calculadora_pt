@@ -4,10 +4,28 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from calculadora import Ativo, Bazin, Carteira, Gordon, Graham
+from calculadora import Ativo, Bazin, Carteira, Gordon, Graham, ProjecaoDividendos, referencias
 
 
 class ModelosTest(unittest.TestCase):
+    def test_projecao_desconta_fluxos_e_terminal(self):
+        ativo = Ativo("TEST3", "acao", 20, [1.0], 2, 10)
+        # Crescimento inicial e terminal iguais reproduzem Gordon antes da margem.
+        resultado = ProjecaoDividendos(.10, .03, 5, .20, .03).calcular(ativo)
+        self.assertAlmostEqual(resultado.teto, round(1.03 / .07 * .8, 2))
+
+    def test_referencias_de_crescimento_e_ajustes(self):
+        ativo = Ativo("TEST3", "acao", 20, [1, 1.1, 1.21], 2, 10,
+                      {"indicadores": {"ROE (%)": 18, "Payout (%)": 50},
+                       "referencias_manuais": {"roe": 20}})
+        r = referencias(ativo)
+        self.assertAlmostEqual(r["cagr"], 10)
+        self.assertAlmostEqual(r["media_g"], 10)
+        self.assertAlmostEqual(r["sustentavel"], 10)
+        self.assertAlmostEqual(r["yield"], 6.05)
+        ativo.tipo = "fii"
+        self.assertIsNone(referencias(ativo)["sustentavel"])
+
     def test_graham_calcula_com_lpa_e_vpa_positivos(self):
         ativo = Ativo("TEST3", "acao", 20, [], 2, 10)
         resultado = Graham().calcular(ativo)
