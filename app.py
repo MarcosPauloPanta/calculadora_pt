@@ -117,40 +117,41 @@ class Aplicativo:
             return {}
 
     def _montar_aba_parametros(self):
-        ttk.Label(self.aba_parametros, text="Como o preço-teto será calculado", style="Titulo.TLabel").pack(anchor="w")
-        ttk.Label(self.aba_parametros, text="Escolha os modelos e deixe claras as suas premissas. Elas ficam salvas no computador.", style="Subtitulo.TLabel").pack(anchor="w", pady=(4, 14))
-        quadro = ttk.Frame(self.aba_parametros)
-        quadro.pack(anchor="w", fill="x")
+        ttk.Label(self.aba_parametros, text="Premissas da análise", style="Titulo.TLabel").pack(anchor="w")
+        ttk.Label(self.aba_parametros, text="Cada modelo é um cenário. Ative os que deseja comparar e altere somente os valores que entende.", style="Subtitulo.TLabel").pack(anchor="w", pady=(4, 12))
         c = self.calculadora.configuracao
         self.formulas = {}
-        for chave, texto, valor in (
-            ("graham_ativo", "Usar Graham", c["graham_ativo"]),
-            ("bazin_ativo", "Usar Bazin", c["bazin_ativo"]),
-            ("gordon_ativo", "Usar Gordon", c["gordon_ativo"]),
-            ("projecao_ativa", "Usar projeção futura", c["projecao_ativa"]),
-        ):
-            variavel = tk.BooleanVar(value=valor)
-            self.formulas[chave] = variavel
-            ttk.Checkbutton(quadro, text=texto, variable=variavel).grid(row=len(self.formulas) - 1, column=0, sticky="w", pady=4)
-        ttk.Label(quadro, text="Premissas usadas pelos modelos", font=("Segoe UI", 11, "bold")).grid(row=0, column=1, columnspan=2, sticky="w", padx=(35, 0), pady=(0, 8))
-        campos = [
-            ("graham_k", "Graham: constante K", c["graham_k"]),
-            ("bazin_taxa", "Bazin: yield exigido (%)", c["bazin_taxa"] * 100),
-            ("gordon_taxa", "Gordon: retorno exigido (%)", c["gordon_taxa"] * 100),
-            ("gordon_crescimento", "Gordon: crescimento (%)", c["gordon_crescimento"] * 100),
-            ("projecao_taxa", "Projeção: retorno exigido (%)", c["projecao_taxa"] * 100),
-            ("projecao_crescimento", "Projeção: crescimento anual (%)", c["projecao_crescimento"] * 100),
-            ("projecao_anos", "Projeção: horizonte (anos)", c["projecao_anos"]),
-            ("projecao_margem", "Projeção: margem de segurança (%)", c["projecao_margem"] * 100),
+        conteudo = ttk.Frame(self.aba_parametros)
+        conteudo.pack(fill="both", expand=True)
+
+        def ajuda(titulo, texto):
+            def abrir():
+                messagebox.showinfo(titulo, texto, parent=self.raiz)
+            return abrir
+
+        modelos = [
+            ("Graham", "graham_ativo", "Graham = √(K × LPA × VPA)", "Estima um valor usando lucro por ação e valor patrimonial. K maior deixa o teto maior.", [("graham_k", "Constante K", c["graham_k"])]),
+            ("Bazin", "bazin_ativo", "Bazin = dividendos médios ÷ yield exigido", "Relaciona renda anual e retorno mínimo. Yield maior deixa o preço-teto menor.", [("bazin_taxa", "Yield exigido (%)", c["bazin_taxa"] * 100)]),
+            ("Gordon", "gordon_ativo", "Gordon = D₁ ÷ (retorno − crescimento)", "Projeta dividendos com crescimento constante. Use crescimento abaixo do retorno.", [("gordon_taxa", "Retorno exigido (%)", c["gordon_taxa"] * 100), ("gordon_crescimento", "Crescimento (%)", c["gordon_crescimento"] * 100)]),
+            ("Projeção futura", "projecao_ativa", "Projeção = dividendo futuro ÷ (retorno − crescimento) × (1 − margem)", "Projeta o último dividendo por alguns anos e aplica uma margem de segurança editável.", [("projecao_taxa", "Retorno exigido (%)", c["projecao_taxa"] * 100), ("projecao_crescimento", "Crescimento anual (%)", c["projecao_crescimento"] * 100), ("projecao_anos", "Horizonte (anos)", c["projecao_anos"]), ("projecao_margem", "Margem de segurança (%)", c["projecao_margem"] * 100)]),
         ]
-        for linha, (chave, texto, valor) in enumerate(campos, start=1):
-            ttk.Label(quadro, text=texto).grid(row=linha, column=1, sticky="w", padx=(35, 10), pady=5)
-            entrada = ttk.Entry(quadro, width=14)
-            entrada.insert(0, str(valor).replace(".", ","))
-            entrada.grid(row=linha, column=2, pady=5)
-            self.formulas[chave] = entrada
-        ttk.Label(self.aba_parametros, text="Fórmulas: Graham = √(K × LPA × VPA). Bazin = dividendos médios ÷ yield. Gordon = D₁ ÷ (retorno − crescimento). Projeção = dividendo futuro ÷ (retorno − crescimento) × (1 − margem de segurança).", wraplength=760, style="Subtitulo.TLabel").pack(anchor="w", pady=(12, 0))
-        ttk.Button(self.aba_parametros, text="Aplicar escolhas", style="Principal.TButton", command=self.aplicar_parametros).pack(anchor="w", pady=18)
+        for nome, chave_ativo, formula, explicacao, campos in modelos:
+            card = ttk.LabelFrame(conteudo, text=f"  {nome}  ", padding=10)
+            card.pack(fill="x", pady=(0, 8))
+            ativo_var = tk.BooleanVar(value=c[chave_ativo])
+            self.formulas[chave_ativo] = ativo_var
+            ttk.Checkbutton(card, text="Incluir no resultado", variable=ativo_var).grid(row=0, column=0, sticky="w")
+            ttk.Button(card, text="?", width=3, command=ajuda(nome, explicacao)).grid(row=0, column=1, sticky="e", padx=(8, 0))
+            ttk.Label(card, text=formula, style="Subtitulo.TLabel").grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 8))
+            for linha, (chave, rotulo, valor) in enumerate(campos, start=2):
+                ttk.Label(card, text=rotulo).grid(row=linha, column=0, sticky="w", pady=3)
+                entrada = ttk.Entry(card, width=14)
+                entrada.insert(0, str(valor).replace(".", ","))
+                entrada.grid(row=linha, column=1, sticky="e", pady=3)
+                self.formulas[chave] = entrada
+            card.columnconfigure(0, weight=1)
+        ttk.Label(self.aba_parametros, text="Use vírgula ou ponto nos números. Recalculará imediatamente a análise do ativo selecionado.", style="Subtitulo.TLabel").pack(anchor="w", pady=(2, 0))
+        ttk.Button(self.aba_parametros, text="Aplicar e recalcular", style="Principal.TButton", command=self.aplicar_parametros).pack(anchor="w", pady=12)
         self.status_parametros = tk.StringVar(value="")
         ttk.Label(self.aba_parametros, textvariable=self.status_parametros, style="Subtitulo.TLabel").pack(anchor="w")
 
