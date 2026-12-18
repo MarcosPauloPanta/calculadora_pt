@@ -6,6 +6,7 @@ Dependências: pip install -r requirements.txt
 """
 
 import tkinter as tk
+import json
 from tkinter import ttk, messagebox, filedialog
 from pathlib import Path
 from queue import Queue, Empty
@@ -29,7 +30,9 @@ class Aplicativo:
         self.raiz.minsize(850, 580)
 
         self.carteira = Carteira(Path(__file__).resolve().with_name("carteira.json"))
-        self.calculadora = Calculadora()
+        self.arquivo_parametros = Path(__file__).resolve().with_name("parametros.json")
+        self.parametros = self._carregar_parametros()
+        self.calculadora = Calculadora(self.parametros)
         self.ativos = []
         self.dados_online = {}
         self.legado = False
@@ -92,16 +95,86 @@ class Aplicativo:
         self.aba_cadastro = ttk.Frame(self.abas, padding=12)
         self.aba_analise = ttk.Frame(self.abas, padding=12)
         self.aba_comparacao = ttk.Frame(self.abas, padding=12)
+        self.aba_parametros = ttk.Frame(self.abas, padding=12)
 
         self.abas.add(self.aba_carteira, text="Carteira")
         self.abas.add(self.aba_cadastro, text="Cadastro")
         self.abas.add(self.aba_analise, text="Análise")
         self.abas.add(self.aba_comparacao, text="Comparar")
+        self.abas.add(self.aba_parametros, text="Fórmulas")
 
         self._montar_aba_carteira()
         self._montar_aba_cadastro()
         self._montar_aba_analise()
         self._montar_aba_comparacao()
+        self._montar_aba_parametros()
+
+    def _carregar_parametros(self):
+        try:
+            with self.arquivo_parametros.open("r", encoding="utf-8") as arquivo:
+                return json.load(arquivo)
+        except (FileNotFoundError, OSError, ValueError):
+            return {}
+
+    def _montar_aba_parametros(self):
+        ttk.Label(self.aba_parametros, text="Escolha os modelos", style="Titulo.TLabel").pack(anchor="w")
+        ttk.Label(self.aba_parametros, text="Altere as premissas e clique em Aplicar. Os valores ficam salvos no computador.", style="Subtitulo.TLabel").pack(anchor="w", pady=(4, 14))
+        quadro = ttk.Frame(self.aba_parametros)
+        quadro.pack(anchor="w", fill="x")
+        c = self.calculadora.configuracao
+        self.formulas = {}
+        for chave, texto, valor in (
+            ("graham_ativo", "Usar Graham", c["graham_ativo"]),
+            ("bazin_ativo", "Usar Bazin", c["bazin_ativo"]),
+            ("gordon_ativo", "Usar Gordon", c["gordon_ativo"]),
+        ):
+            variavel = tk.BooleanVar(value=valor)
+            self.formulas[chave] = variavel
+            ttk.Checkbutton(quadro, text=texto, variable=variavel).pack(anchor="w", pady=4)
+        campos = [
+            ("graham_k", "Graham: constante K", c["graham_k"]),
+            ("bazin_taxa", "Bazin: yield exigido (%)", c["bazin_taxa"] * 100),
+            ("gordon_taxa", "Gordon: retorno exigido (%)", c["gordon_taxa"] * 100),
+            ("gordon_crescimento", "Gordon: crescimento (%)", c["gordon_crescimento"] * 100),
+        ]
+        for linha, (chave, texto, valor) in enumerate(campos):
+            ttk.Label(quadro, text=texto).grid(row=linha, column=1, sticky="w", padx=(35, 10), pady=5)
+            entrada = ttk.Entry(quadro, width=14)
+            entrada.insert(0, str(valor).replace(".", ","))
+            entrada.grid(row=linha, column=2, pady=5)
+            self.formulas[chave] = entrada
+        ttk.Button(self.aba_parametros, text="Aplicar escolhas", style="Principal.TButton", command=self.aplicar_parametros).pack(anchor="w", pady=18)
+        self.status_parametros = tk.StringVar(value="")
+        ttk.Label(self.aba_parametros, textvariable=self.status_parametros, style="Subtitulo.TLabel").pack(anchor="w")
+
+    def aplicar_parametros(self):
+        try:
+            def numero(chave):
+                return self._numero(self.formulas[chave].get(), chave, True)
+            configuracao = {
+                "graham_ativo": self.formulas["graham_ativo"].get(),
+                "bazin_ativo": self.formulas["bazin_ativo"].get(),
+                "gordon_ativo": self.formulas["gordon_ativo"].get(),
+                "graham_k": numero("graham_k"),
+                "bazin_taxa": numero("bazin_taxa") / 100,
+                "gordon_taxa": numero("gordon_taxa") / 100,
+                "gordon_crescimento": numero("gordon_crescimento") / 100,
+            }
+            if configuracao["graham_k"] <= 0 or configuracao["bazin_taxa"] <= 0:
+                raise ValueError("K e a taxa do Bazin precisam ser maiores que zero.")
+            if configuracao["gordon_taxa"] <= configuracao["gordon_crescimento"]:
+                raise ValueError("No Gordon, o retorno exigido precisa ser maior que o crescimento.")
+            if not any(configuracao[k] for k in ("graham_ativo", "bazin_ativo", "gordon_ativo")):
+                raise ValueError("Escolha pelo menos um modelo.")
+            self.parametros = configuracao
+            self.calculadora.atualizar_configuracao(configuracao)
+            with self.arquivo_parametros.open("w", encoding="utf-8") as arquivo:
+                json.dump(configuracao, arquivo, indent=2, ensure_ascii=False)
+            self.status_parametros.set("Escolhas aplicadas e salvas.")
+            if self.ativo_analisado:
+                self.analisar(self.ativo_analisado)
+        except (ValueError, OSError) as erro:
+            messagebox.showerror("Parâmetros", str(erro))
 
     def _montar_aba_carteira(self):
         barra = ttk.Frame(self.aba_carteira)
@@ -343,7 +416,7 @@ class Aplicativo:
         self.ocupado = True
         self.botao_buscar.configure(state="disabled")
         self.botao_relatorios.configure(state="disabled")
-        self.status_online.set("Consultando Yahoo Finance... aguarde.")
+        self.status_online.set("Consultando dados públicos... aguarde.")
         fila = Queue()
 
         def tarefa():
@@ -403,7 +476,7 @@ class Aplicativo:
                 entrada.delete(0, "end")
                 entrada.insert(0, "" if valor is None else str(valor))
             self.tipo_var.set(dados["tipo"] or tipo_anterior)
-            texto = f"{dados['nome']} | Último preço diário: {dados['data_preco']}."
+            texto = f"{dados['nome']} | Último preço diário: {dados['data_preco']} | Fonte: {dados.get('fonte', '—')}."
             if dados["avisos"]:
                 texto += " " + " ".join(dados["avisos"])
             if preservados:
@@ -440,15 +513,21 @@ class Aplicativo:
             for nome, tabela in relatorios.items():
                 aba = ttk.Frame(abas, padding=6)
                 abas.add(aba, text=nome)
-                texto = tk.Text(aba, wrap="none", font=("Consolas", 10))
-                barra_y = ttk.Scrollbar(aba, orient="vertical", command=texto.yview)
-                barra_x = ttk.Scrollbar(aba, orient="horizontal", command=texto.xview)
-                texto.configure(yscrollcommand=barra_y.set, xscrollcommand=barra_x.set)
+                tabela_view = ttk.Treeview(aba, show="headings")
+                colunas = ["Conta"] + [str(coluna)[:18] for coluna in tabela.columns]
+                tabela_view.configure(columns=colunas)
+                for coluna in colunas:
+                    tabela_view.heading(coluna, text=coluna)
+                    tabela_view.column(coluna, width=150 if coluna == "Conta" else 115, anchor="w")
+                barra_y = ttk.Scrollbar(aba, orient="vertical", command=tabela_view.yview)
+                barra_x = ttk.Scrollbar(aba, orient="horizontal", command=tabela_view.xview)
+                tabela_view.configure(yscrollcommand=barra_y.set, xscrollcommand=barra_x.set)
                 barra_y.pack(side="right", fill="y")
                 barra_x.pack(side="bottom", fill="x")
-                texto.pack(fill="both", expand=True)
-                texto.insert("1.0", tabela.to_string())
-                texto.configure(state="disabled")
+                tabela_view.pack(fill="both", expand=True)
+                for indice, linha in tabela.iterrows():
+                    valores = [str(indice)] + [self._formatar_relatorio(valor) for valor in linha]
+                    tabela_view.insert("", "end", values=valores)
 
             def exportar():
                 caminho = filedialog.askdirectory(parent=janela, title="Pasta para os CSV")
@@ -465,6 +544,17 @@ class Aplicativo:
             ttk.Button(janela, text="Exportar CSV", command=exportar).pack(pady=(0, 10))
 
         self._executar_online(lambda: buscar_relatorios(ticker), receber)
+
+    @staticmethod
+    def _formatar_relatorio(valor):
+        if valor is None:
+            return "—"
+        try:
+            if math.isnan(float(valor)):
+                return "—"
+            return f"{float(valor):,.2f}"
+        except (TypeError, ValueError):
+            return str(valor)
 
     def exibir_historico(self):
         ativo = self.ativo_analisado
