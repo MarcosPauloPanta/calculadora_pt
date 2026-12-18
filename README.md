@@ -108,3 +108,17 @@ python -m unittest discover -s tests -v
 
 Os testes de coleta simulam respostas e não exigem acesso ao Yahoo. A consulta
 real depende da conexão e da disponibilidade do provedor.
+
+### Controle dos gráficos e simulação
+
+A configuração agora atualiza a prévia sem salvar a cada digitação. Use
+**Aplicar e recalcular** para persistir as escolhas ou **Ver análise** para
+salvar e abrir a análise. A guia Resultados explica indisponibilidades.
+Para ETFs, informe um alvo manualmente ou projete a cotação atual com g
+editável; o CAGR histórico do preço é somente uma referência, não previsão.
+
+Nos gráficos, escolha 12, 24, 36 ou 60 meses, alterne grade e valores,
+use zoom/deslocamento e salve imagens pela barra de ferramentas. Nos
+cenários, ± p.p. altera a amplitude das taxas; pressione Enter para
+aplicar. A comparação base 100 utiliza somente meses comuns aos ativos
+com séries disponíveis e não contabiliza separadamente dividendos.

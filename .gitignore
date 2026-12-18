@@ -3,3 +3,5 @@ __pycache__/
 .venv/
 carteira.json
 carteira.json.tmp
+parametros.json
+parametros.tmp

@@ -62,7 +62,7 @@ def referencias(ativo):
     }
 
 
-def historico_etf(ativo, meses=12):
+def cotacoes_mensais(ativo, meses=60):
     """Últimos fechamentos mensais válidos dentro da janela em meses."""
     por_mes = {}
     for item in ativo.dados_online.get("historico", []):
@@ -76,7 +76,24 @@ def historico_etf(ativo, meses=12):
     if not por_mes:
         return []
     ultimo = max(por_mes)
-    return [preco for mes, preco in sorted(por_mes.items()) if mes > ultimo - meses]
+    return [(f"{(mes-1)//12:04d}-{(mes-1)%12+1:02d}", preco)
+            for mes, preco in sorted(por_mes.items()) if mes > ultimo - meses]
+
+
+def historico_etf(ativo, meses=12):
+    return [preco for _, preco in cotacoes_mensais(ativo, meses)]
+
+
+def crescimento_historico(ativo, meses=60):
+    """CAGR do preço em reais, sem incluir distribuições; mínimo de 12 meses."""
+    serie = cotacoes_mensais(ativo, meses)
+    if len(serie) < 2:
+        return None, 0
+    inicio, fim = [int(d[:4])*12+int(d[5:]) for d in (serie[0][0], serie[-1][0])]
+    intervalo = fim - inicio
+    if intervalo < 12:
+        return None, intervalo
+    return (serie[-1][1]/serie[0][1])**(12/intervalo)-1, intervalo
 
 
 def referencias_etf(ativo):

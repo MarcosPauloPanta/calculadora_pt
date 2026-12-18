@@ -4,10 +4,24 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from calculadora import Ativo, Bazin, Carteira, Calculadora, Gordon, Graham, ProjecaoDividendos, referencias, referencias_etf
+from calculadora import Ativo, Bazin, Carteira, Calculadora, Gordon, Graham, ProjecaoDividendos, referencias, referencias_etf, cotacoes_mensais, crescimento_historico
 
 
 class ModelosTest(unittest.TestCase):
+    def test_cotacoes_e_cagr(self):
+        ativo = Ativo("ETF11", "etf", 121, [], None, None, {"historico": [
+            {"data": "2026-01", "preco": 121},
+            {"data": "2024-01", "preco": 100},
+            {"data": "2025-01", "preco": 110},
+            {"data": "2025-99", "preco": 3},
+            {"data": "2025-12", "preco": -1},
+        ]})
+        self.assertEqual(cotacoes_mensais(ativo, 12), [("2026-01", 121)])
+        g, n = crescimento_historico(ativo)
+        self.assertEqual(n, 24)
+        self.assertAlmostEqual(g, .1)
+        self.assertEqual(crescimento_historico(ativo, 12), (None, 0))
+
     def test_etfs_sem_dividendos(self):
         historico = [{"data": f"2026-0{i}", "preco": p} for i,p in enumerate([80, 100, 120, 140], 1)]
         for ticker in ("SPXI11", "QBTC11"):
