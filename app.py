@@ -101,7 +101,7 @@ class Aplicativo:
         self.abas.add(self.aba_cadastro, text="Cadastro")
         self.abas.add(self.aba_analise, text="Análise")
         self.abas.add(self.aba_comparacao, text="Comparar")
-        self.abas.add(self.aba_parametros, text="Fórmulas")
+        self.abas.add(self.aba_parametros, text="Configuração")
 
         self._montar_aba_carteira()
         self._montar_aba_cadastro()
@@ -117,8 +117,8 @@ class Aplicativo:
             return {}
 
     def _montar_aba_parametros(self):
-        ttk.Label(self.aba_parametros, text="Escolha os modelos", style="Titulo.TLabel").pack(anchor="w")
-        ttk.Label(self.aba_parametros, text="Altere as premissas e clique em Aplicar. Os valores ficam salvos no computador.", style="Subtitulo.TLabel").pack(anchor="w", pady=(4, 14))
+        ttk.Label(self.aba_parametros, text="Como o preço-teto será calculado", style="Titulo.TLabel").pack(anchor="w")
+        ttk.Label(self.aba_parametros, text="Escolha os modelos e deixe claras as suas premissas. Elas ficam salvas no computador.", style="Subtitulo.TLabel").pack(anchor="w", pady=(4, 14))
         quadro = ttk.Frame(self.aba_parametros)
         quadro.pack(anchor="w", fill="x")
         c = self.calculadora.configuracao
@@ -130,19 +130,21 @@ class Aplicativo:
         ):
             variavel = tk.BooleanVar(value=valor)
             self.formulas[chave] = variavel
-            ttk.Checkbutton(quadro, text=texto, variable=variavel).pack(anchor="w", pady=4)
+            ttk.Checkbutton(quadro, text=texto, variable=variavel).grid(row=len(self.formulas) - 1, column=0, sticky="w", pady=4)
+        ttk.Label(quadro, text="Premissas usadas pelos modelos", font=("Segoe UI", 11, "bold")).grid(row=0, column=1, columnspan=2, sticky="w", padx=(35, 0), pady=(0, 8))
         campos = [
             ("graham_k", "Graham: constante K", c["graham_k"]),
             ("bazin_taxa", "Bazin: yield exigido (%)", c["bazin_taxa"] * 100),
             ("gordon_taxa", "Gordon: retorno exigido (%)", c["gordon_taxa"] * 100),
             ("gordon_crescimento", "Gordon: crescimento (%)", c["gordon_crescimento"] * 100),
         ]
-        for linha, (chave, texto, valor) in enumerate(campos):
+        for linha, (chave, texto, valor) in enumerate(campos, start=1):
             ttk.Label(quadro, text=texto).grid(row=linha, column=1, sticky="w", padx=(35, 10), pady=5)
             entrada = ttk.Entry(quadro, width=14)
             entrada.insert(0, str(valor).replace(".", ","))
             entrada.grid(row=linha, column=2, pady=5)
             self.formulas[chave] = entrada
+        ttk.Label(self.aba_parametros, text="Graham usa √(K × LPA × VPA). Bazin usa dividendos médios ÷ yield exigido. Gordon usa o último dividendo, crescimento e retorno exigido.", wraplength=760, style="Subtitulo.TLabel").pack(anchor="w", pady=(12, 0))
         ttk.Button(self.aba_parametros, text="Aplicar escolhas", style="Principal.TButton", command=self.aplicar_parametros).pack(anchor="w", pady=18)
         self.status_parametros = tk.StringVar(value="")
         ttk.Label(self.aba_parametros, textvariable=self.status_parametros, style="Subtitulo.TLabel").pack(anchor="w")
@@ -252,7 +254,17 @@ class Aplicativo:
         ttk.Label(topo, text="Análise do ativo", style="Titulo.TLabel").pack(side="left")
         ttk.Button(topo, text="Histórico e indicadores", command=self.exibir_historico).pack(side="right")
         self.resumo_var = tk.StringVar(value="Selecione um ativo na aba Carteira.")
-        ttk.Label(self.aba_analise, textvariable=self.resumo_var).pack(anchor="w", pady=(5, 12))
+        ttk.Label(self.aba_analise, textvariable=self.resumo_var, style="Subtitulo.TLabel").pack(anchor="w", pady=(5, 8))
+        painel = ttk.Frame(self.aba_analise)
+        painel.pack(fill="x", pady=(0, 12))
+        self.cartoes_analise = {}
+        for chave, titulo in (("preco", "Preço atual"), ("mediana", "Mediana dos tetos"), ("potencial", "Potencial até a mediana"), ("modelos", "Modelos válidos")):
+            cartao = ttk.Frame(painel, padding=(12, 9), relief="solid", borderwidth=1)
+            cartao.pack(side="left", fill="x", expand=True, padx=(0, 8))
+            ttk.Label(cartao, text=titulo, style="Subtitulo.TLabel").pack(anchor="w")
+            valor = tk.StringVar(value="—")
+            self.cartoes_analise[chave] = valor
+            ttk.Label(cartao, textvariable=valor, font=("Segoe UI", 15, "bold")).pack(anchor="w", pady=(5, 0))
 
         colunas = ("modelo", "teto", "margem", "situacao", "observacao")
         self.resultados_tabela = ttk.Treeview(self.aba_analise, columns=colunas, show="headings", height=6)
@@ -629,11 +641,20 @@ class Aplicativo:
 
         if validos:
             mediana = median(validos)
+            potencial = (mediana / ativo.preco - 1) if ativo.preco else 0
+            self.cartoes_analise["preco"].set(f"R$ {ativo.preco:.2f}")
+            self.cartoes_analise["mediana"].set(f"R$ {mediana:.2f}")
+            self.cartoes_analise["potencial"].set(f"{potencial:+.1%}")
+            self.cartoes_analise["modelos"].set(f"{len(validos)} de {len(resultados)}")
             self.resumo_var.set(
                 f"{ativo.ticker}  |  Preço atual: R$ {ativo.preco:.2f}  |  "
-                f"Mediana dos tetos válidos: R$ {mediana:.2f}"
+                f"Leitura: {'abaixo' if potencial >= 0 else 'acima'} da mediana dos modelos válidos."
             )
         else:
+            self.cartoes_analise["preco"].set(f"R$ {ativo.preco:.2f}")
+            self.cartoes_analise["mediana"].set("—")
+            self.cartoes_analise["potencial"].set("—")
+            self.cartoes_analise["modelos"].set(f"0 de {len(resultados)}")
             self.resumo_var.set(f"{ativo.ticker}  |  Preço atual: R$ {ativo.preco:.2f}  |  Nenhum modelo retornou preço-teto válido.")
 
         self.eixo_analise.clear()
@@ -661,6 +682,8 @@ class Aplicativo:
             self.resultados_tabela.delete(item)
         self.ativo_analisado = None
         self.resumo_var.set("Selecione um ativo na aba Carteira.")
+        for valor in self.cartoes_analise.values():
+            valor.set("—")
         self.eixo_analise.clear()
         self.canvas_analise.draw()
 
