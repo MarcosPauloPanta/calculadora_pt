@@ -1,6 +1,9 @@
 """Acesso ao Yahoo Finance. Nenhum dado ausente é inventado."""
 import math
 import re
+import json
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 from datetime import datetime, timezone
 
 
@@ -28,6 +31,66 @@ def _ticker(ticker):
     return yf.Ticker(normalizar_ticker(ticker) + ".SA")
 
 
+def _buscar_brapi(ticker):
+    """Fallback leve para cotação e indicadores públicos da brapi.
+
+    A função usa apenas a biblioteca padrão. Ela não substitui os relatórios
+    oficiais e retorna None quando a API não estiver disponível.
+    """
+    ticker = normalizar_ticker(ticker)
+    url = f"https://brapi.dev/api/quote/{ticker}?fundamental=true"
+    requisicao = Request(url, headers={"User-Agent": "calculadora-pt/1.0"})
+    try:
+        with urlopen(requisicao, timeout=12) as resposta:
+            dados = json.load(resposta)
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+        return None
+
+    resultados = dados.get("results") or []
+    if not resultados:
+        return None
+    item = resultados[0]
+    preco = numero(item.get("regularMarketPrice"))
+    if preco is None or preco <= 0:
+        return None
+
+    tipo_fonte = str(item.get("quoteType") or item.get("type") or "").upper()
+    tipo = "fii" if "FII" in tipo_fonte or "REIT" in tipo_fonte else None
+    if tipo is None and tipo_fonte in ("EQUITY", "STOCK", "ACAO"):
+        tipo = "acao"
+    if tipo is None and not ticker.endswith("11"):
+        tipo = "acao"
+
+    lpa = numero(item.get("earningsPerShare"))
+    vpa = numero(item.get("bookValuePerShare"))
+    avisos = ["Fonte: brapi. Revise os campos antes de salvar."]
+    if lpa is None or vpa is None:
+        avisos.append("A brapi não retornou LPA/VPA completos.")
+    return {
+        "ticker": ticker,
+        "nome": item.get("longName") or item.get("shortName") or ticker,
+        "tipo": tipo,
+        "preco": preco,
+        "data_preco": datetime.now(timezone.utc).date().isoformat(),
+        "fonte": "brapi.dev",
+        "consultado_em": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "dividendos": None,
+        "periodos_dividendos": [],
+        "lpa": lpa,
+        "vpa": vpa,
+        "historico": [],
+        "indicadores": {
+            "ROE (%)": None,
+            "Dívida/PL (%)": None,
+            "Receita (12m, moeda do relatório)": None,
+            "Dívida total (moeda do relatório)": None,
+            "Caixa total (moeda do relatório)": None,
+            "Moeda do relatório": "BRL",
+        },
+        "avisos": avisos,
+    }
+
+
 def buscar_ativo(ticker, *, cliente=None):
     """Retorna cotação, totais anuais e fundamentos em um dicionário.
 
@@ -35,12 +98,26 @@ def buscar_ativo(ticker, *, cliente=None):
     fechamento disponível, não uma promessa de cotação em tempo real.
     """
     ticker = normalizar_ticker(ticker)
-    cliente = cliente if cliente is not None else _ticker(ticker)
+    cliente_explicit = cliente is not None
+    if cliente is None:
+        try:
+            cliente = _ticker(ticker)
+        except Exception as exc:
+            fallback = _buscar_brapi(ticker)
+            if fallback is not None:
+                return fallback
+            raise RuntimeError("Instale yfinance ou verifique sua conexão com a internet.") from exc
     try:
         historico = cliente.history(period="5y", interval="1d",
                                     auto_adjust=False, actions=True,
                                     timeout=12, raise_errors=True)
     except Exception as exc:
+        # Em consulta real, tenta a fonte alternativa. Nos testes offline,
+        # mantém o erro do cliente simulado sem fazer uma chamada externa.
+        if not cliente_explicit:
+            fallback = _buscar_brapi(ticker)
+            if fallback is not None:
+                return fallback
         raise RuntimeError(f"Não consegui consultar {ticker}. Confira a internet e o ticker; tente novamente mais tarde.") from exc
 
     if historico.empty or "Close" not in historico.columns:
