@@ -6,7 +6,14 @@ Dependências: pip install -r requirements.txt
 """
 
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
+from pathlib import Path
+from queue import Queue, Empty
+from threading import Thread
+from statistics import median
+import math
+
+from api import buscar_ativo, buscar_relatorios, normalizar_ticker
 
 from calculadora import Ativo, Carteira, Calculadora
 
@@ -21,9 +28,14 @@ class Aplicativo:
         self.raiz.geometry("1050x700")
         self.raiz.minsize(850, 580)
 
-        self.carteira = Carteira("carteira.json")
+        self.carteira = Carteira(Path(__file__).resolve().with_name("carteira.json"))
         self.calculadora = Calculadora()
         self.ativos = []
+        self.dados_online = {}
+        self.legado = False
+        self.ticker_formulario = None
+        self.ocupado = False
+        self.ativo_analisado = None
 
         self._configurar_estilo()
         self._montar_interface()
@@ -106,23 +118,27 @@ class Aplicativo:
             self.tabela.heading(coluna, text=titulos[coluna])
             self.tabela.column(coluna, width=larguras[coluna], anchor="center")
         self.tabela.pack(fill="both", expand=True)
-        self.tabela.bind("<<TreeviewSelect>>", self._selecionar_da_tabela)
+        self.tabela.bind("<Double-1>", lambda evento: self.analisar_selecionado())
 
         rodape = ttk.Frame(self.aba_carteira)
         rodape.pack(fill="x", pady=(10, 0))
         ttk.Button(rodape, text="Analisar", style="Principal.TButton", command=self.analisar_selecionado).pack(side="left")
         ttk.Button(rodape, text="Editar", command=self.editar_selecionado).pack(side="left", padx=6)
         ttk.Button(rodape, text="Remover", command=self.remover_selecionado).pack(side="left")
+        ttk.Button(rodape, text="Buscar atualização", command=self.atualizar_selecionado).pack(side="right")
 
     def _montar_aba_cadastro(self):
         ttk.Label(self.aba_cadastro, text="Dados do ativo", style="Titulo.TLabel").grid(
             row=0, column=0, columnspan=2, sticky="w", pady=(0, 14)
         )
         self.campos = {}
+        self.botao_buscar = ttk.Button(self.aba_cadastro, text="Buscar online",
+                                      style="Principal.TButton", command=self.consultar)
+        self.botao_buscar.grid(row=0, column=1, sticky="e", pady=(0, 14))
         definicoes = [
             ("ticker", "Ticker"),
             ("preco", "Preço atual (R$)"),
-            ("dividendos", "Dividendos por pagamento (separados por ;)"),
+            ("dividendos", "Proventos anuais por cota/ação (R$)"),
             ("lpa", "LPA (deixe vazio se não tiver)"),
             ("vpa", "VPA (deixe vazio se não tiver)"),
         ]
@@ -143,17 +159,25 @@ class Aplicativo:
         self.aba_cadastro.columnconfigure(1, weight=1)
         ttk.Label(
             self.aba_cadastro,
-            text="Use ponto ou vírgula nos decimais. Para dividendos, informe os valores do mais antigo ao mais recente.",
-            wraplength=700,
-        ).grid(row=7, column=0, columnspan=2, sticky="w", pady=(12, 18))
+            text="Proventos: totais de cada período de 12 meses, separados por ; (antigo → recente). LPA e VPA são opcionais.",
+            wraplength=700, style="Subtitulo.TLabel",
+        ).grid(row=7, column=0, columnspan=2, sticky="w", pady=(4, 8))
 
         botoes = ttk.Frame(self.aba_cadastro)
         botoes.grid(row=8, column=0, columnspan=2, sticky="w")
         ttk.Button(botoes, text="Salvar ativo", style="Principal.TButton", command=self.salvar_ativo).pack(side="left")
         ttk.Button(botoes, text="Limpar", command=self.limpar_formulario).pack(side="left", padx=6)
+        self.botao_relatorios = ttk.Button(botoes, text="Ver relatórios", command=self.consultar_relatorios)
+        self.botao_relatorios.pack(side="left")
+        self.status_online = tk.StringVar(value="Digite o ticker e clique em Buscar online.")
+        ttk.Label(self.aba_cadastro, textvariable=self.status_online, wraplength=760,
+                  style="Subtitulo.TLabel").grid(row=9, column=0, columnspan=2, sticky="w", pady=(10, 0))
 
     def _montar_aba_analise(self):
-        ttk.Label(self.aba_analise, text="Análise do ativo", style="Titulo.TLabel").pack(anchor="w")
+        topo = ttk.Frame(self.aba_analise)
+        topo.pack(fill="x")
+        ttk.Label(topo, text="Análise do ativo", style="Titulo.TLabel").pack(side="left")
+        ttk.Button(topo, text="Histórico e indicadores", command=self.exibir_historico).pack(side="right")
         self.resumo_var = tk.StringVar(value="Selecione um ativo na aba Carteira.")
         ttk.Label(self.aba_analise, textvariable=self.resumo_var).pack(anchor="w", pady=(5, 12))
 
@@ -194,15 +218,20 @@ class Aplicativo:
             return None
         try:
             valor = float(texto.replace(",", "."))
+            if not math.isfinite(valor):
+                raise ValueError()
         except ValueError:
             raise ValueError(f"O campo {campo} precisa ser numérico.")
         return valor
 
     def salvar_ativo(self):
         try:
-            ticker = self.campos["ticker"].get().strip().upper()
-            if not ticker:
-                raise ValueError("Informe o ticker.")
+            ticker = normalizar_ticker(self.campos["ticker"].get())
+            if self.tipo_var.get() not in ("acao", "fii", "etf"):
+                raise ValueError("Selecione o tipo do ativo.")
+            if self.legado and self.campos["dividendos"].get().strip():
+                if not messagebox.askyesno("Revisar proventos", "Você confirmou que cada valor é o total de 12 meses, e não um pagamento individual?"):
+                    return
             preco = self._numero(self.campos["preco"].get(), "Preço atual", True)
             if preco <= 0:
                 raise ValueError("O preço atual precisa ser maior que zero.")
@@ -218,13 +247,16 @@ class Aplicativo:
 
             lpa = self._numero(self.campos["lpa"].get(), "LPA")
             vpa = self._numero(self.campos["vpa"].get(), "VPA")
-            ativo = Ativo(ticker, self.tipo_var.get(), preco, dividendos, lpa, vpa)
+            dados = self.dados_online if self.dados_online.get("ticker") == ticker else {}
+            ativo = Ativo(ticker, self.tipo_var.get(), preco, dividendos, lpa, vpa, dados)
+            if self.carteira.buscar(ticker) is not None and not messagebox.askyesno("Atualizar ativo", f"Substituir os dados salvos de {ticker}?"):
+                return
             self.carteira.salvar(ativo)
             self.atualizar_carteira()
             self.limpar_formulario()
             messagebox.showinfo("Salvo", f"{ticker} foi salvo na carteira.")
-            self.abas.select(self.aba_carteira)
-        except (ValueError, OSError, TypeError) as erro:
+            self.analisar(ativo)
+        except (ValueError, OSError, TypeError, KeyError) as erro:
             messagebox.showerror("Não foi possível salvar", str(erro))
 
     def atualizar_carteira(self):
@@ -273,6 +305,15 @@ class Aplicativo:
             self.campos[chave].delete(0, "end")
             self.campos[chave].insert(0, valor)
         self.tipo_var.set(ativo.tipo)
+        self.dados_online = ativo.dados_online
+        self.ticker_formulario = ativo.ticker
+        self.legado = not ativo.dividendos_anuais
+        if self.legado:
+            self.status_online.set("Dados antigos: verifique se os dividendos são totais anuais antes de salvar.")
+        elif self.dados_online:
+            self.status_online.set(f"Consulta anterior: {self.dados_online.get('data_preco', '—')} | Yahoo Finance. Valores editáveis.")
+        else:
+            self.status_online.set("Dados manuais.")
 
     def novo_ativo(self):
         self.limpar_formulario()
@@ -289,6 +330,175 @@ class Aplicativo:
         for entrada in self.campos.values():
             entrada.delete(0, "end")
         self.tipo_var.set("acao")
+        self.dados_online = {}
+        self.legado = False
+        self.ticker_formulario = None
+        self.status_online.set("Digite o ticker e clique em Buscar online.")
+
+    # A internet roda em uma thread; somente a thread principal modifica a GUI.
+    def _executar_online(self, funcao, receber):
+        if self.ocupado:
+            messagebox.showinfo("Aguarde", "Outra consulta está em andamento.")
+            return
+        self.ocupado = True
+        self.botao_buscar.configure(state="disabled")
+        self.botao_relatorios.configure(state="disabled")
+        self.status_online.set("Consultando Yahoo Finance... aguarde.")
+        fila = Queue()
+
+        def tarefa():
+            try:
+                fila.put((True, funcao()))
+            except Exception as erro:
+                fila.put((False, str(erro)))
+
+        def verificar():
+            try:
+                sucesso, resultado = fila.get_nowait()
+            except Empty:
+                self.raiz.after(100, verificar)
+                return
+            self.ocupado = False
+            self.botao_buscar.configure(state="normal")
+            self.botao_relatorios.configure(state="normal")
+            if sucesso:
+                receber(resultado)
+            else:
+                self.status_online.set("Consulta sem sucesso. Os dados manuais continuam disponíveis.")
+                messagebox.showerror("Consulta online", resultado)
+
+        Thread(target=tarefa, daemon=True).start()
+        self.raiz.after(100, verificar)
+
+    def consultar(self):
+        try:
+            ticker = normalizar_ticker(self.campos["ticker"].get())
+        except ValueError as erro:
+            messagebox.showwarning("Ticker", str(erro))
+            return
+        # Se o usuário alterar o cadastro enquanto aguarda, não sobrescreva.
+        antes = [campo.get() for campo in self.campos.values()] + [self.tipo_var.get()]
+
+        def receber(dados):
+            agora = [campo.get() for campo in self.campos.values()] + [self.tipo_var.get()]
+            if antes != agora:
+                self.status_online.set("Formulário alterado durante a busca. Consulte novamente.")
+                return
+            iguais = self.ticker_formulario == ticker
+            tipo_anterior = self.tipo_var.get() if iguais else ""
+            self.dados_online = dados
+            self.ticker_formulario = ticker
+            # Um valor antigo sem periodicidade conhecida exige confirmação
+            # mesmo quando a busca online retorna apenas parte dos dados.
+            self.legado = self.legado and iguais and dados["dividendos"] is None
+            valores = {"ticker": ticker, "preco": dados["preco"], "lpa": dados["lpa"],
+                       "vpa": dados["vpa"],
+                       "dividendos": "; ".join(str(x) for x in (dados["dividendos"] or []))}
+            preservados = []
+            for chave, valor in valores.items():
+                entrada = self.campos[chave]
+                if iguais and chave in ("lpa", "vpa", "dividendos") and (valor is None or valor == "") and entrada.get():
+                    preservados.append(chave.upper())
+                    continue
+                entrada.delete(0, "end")
+                entrada.insert(0, "" if valor is None else str(valor))
+            self.tipo_var.set(dados["tipo"] or tipo_anterior)
+            texto = f"{dados['nome']} | Último preço diário: {dados['data_preco']}."
+            if dados["avisos"]:
+                texto += " " + " ".join(dados["avisos"])
+            if preservados:
+                texto += " Valores anteriores mantidos: " + ", ".join(preservados) + "."
+            self.status_online.set(texto + " Revise os campos e salve.")
+
+        self._executar_online(lambda: buscar_ativo(ticker), receber)
+
+    def atualizar_selecionado(self):
+        ativo = self._selecionado()
+        if ativo:
+            self._preencher_formulario(ativo)
+            self.abas.select(self.aba_cadastro)
+            self.consultar()
+
+    def consultar_relatorios(self):
+        try:
+            ticker = normalizar_ticker(self.campos["ticker"].get())
+        except ValueError as erro:
+            messagebox.showwarning("Ticker", str(erro))
+            return
+
+        def receber(resultado):
+            relatorios, avisos = resultado
+            self.status_online.set("Relatórios consultados. " + " ".join(avisos))
+            janela = tk.Toplevel(self.raiz)
+            janela.title(f"Relatórios anuais - {ticker}")
+            janela.geometry("900x570")
+            ttk.Label(janela, text="Yahoo Finance · dados estruturados, não documentos oficiais",
+                      padding=10).pack(anchor="w")
+            abas = ttk.Notebook(janela)
+            abas.pack(fill="both", expand=True, padx=10, pady=10)
+
+            for nome, tabela in relatorios.items():
+                aba = ttk.Frame(abas, padding=6)
+                abas.add(aba, text=nome)
+                texto = tk.Text(aba, wrap="none", font=("Consolas", 10))
+                barra_y = ttk.Scrollbar(aba, orient="vertical", command=texto.yview)
+                barra_x = ttk.Scrollbar(aba, orient="horizontal", command=texto.xview)
+                texto.configure(yscrollcommand=barra_y.set, xscrollcommand=barra_x.set)
+                barra_y.pack(side="right", fill="y")
+                barra_x.pack(side="bottom", fill="x")
+                texto.pack(fill="both", expand=True)
+                texto.insert("1.0", tabela.to_string())
+                texto.configure(state="disabled")
+
+            def exportar():
+                caminho = filedialog.askdirectory(parent=janela, title="Pasta para os CSV")
+                if caminho:
+                    try:
+                        for nome, tabela in relatorios.items():
+                            tabela.to_csv(Path(caminho) / f"{ticker}_{nome}.csv",
+                                          sep=";", decimal=",", encoding="utf-8-sig")
+                    except OSError as erro:
+                        messagebox.showerror("Exportar", str(erro), parent=janela)
+                        return
+                    messagebox.showinfo("Exportar", "CSV salvos na pasta escolhida.", parent=janela)
+
+            ttk.Button(janela, text="Exportar CSV", command=exportar).pack(pady=(0, 10))
+
+        self._executar_online(lambda: buscar_relatorios(ticker), receber)
+
+    def exibir_historico(self):
+        ativo = self.ativo_analisado
+        if not ativo or not ativo.dados_online:
+            messagebox.showinfo("Histórico", "Busque o ativo online e salve para consultar seu histórico.")
+            return
+        dados = ativo.dados_online
+        janela = tk.Toplevel(self.raiz)
+        janela.title(f"Histórico - {ativo.ticker}")
+        janela.geometry("850x660")
+        ttk.Label(janela, text=f"{ativo.ticker} · consulta Yahoo até {dados.get('data_preco', '—')}",
+                  padding=10, style="Titulo.TLabel").pack(anchor="w")
+        indicadores = dados.get("indicadores", {})
+        texto = "\n".join(f"{k}: {v:,.2f}" if isinstance(v, (int, float)) else f"{k}: {v if v is not None else 'Indisponível'}"
+                          for k, v in indicadores.items())
+        ttk.Label(janela, text=texto, padding=10).pack(anchor="w")
+        figura = Figure(figsize=(8, 4), dpi=100)
+        eixo, proventos = figura.subplots(2, 1)
+        serie = dados.get("historico", [])
+        eixo.plot([x["data"] for x in serie], [x["preco"] for x in serie], color="#2563EB")
+        eixo.set_title("Último preço disponível de cada mês (R$)")
+        if serie:
+            passo = max(1, len(serie) // 6)
+            eixo.set_xticks(range(0, len(serie), passo))
+        periodos = dados.get("periodos_dividendos", [])
+        proventos.bar([x["fim"] for x in periodos], [x["total"] for x in periodos], color="#2563EB")
+        proventos.set_title("Proventos por período de 12 meses (R$ por ação/cota)")
+        if not periodos:
+            proventos.text(0.5, 0.5, "Sem dados suficientes", ha="center", va="center",
+                           transform=proventos.transAxes)
+        figura.tight_layout()
+        canvas = FigureCanvasTkAgg(figura, master=janela)
+        canvas.get_tk_widget().pack(fill="both", expand=True)
+        canvas.draw()
 
     def remover_selecionado(self):
         ativo = self._selecionado()
@@ -305,6 +515,7 @@ class Aplicativo:
             self.analisar(ativo)
 
     def analisar(self, ativo):
+        self.ativo_analisado = ativo
         resultados = self.calculadora.analisar(ativo)
         for item in self.resultados_tabela.get_children():
             self.resultados_tabela.delete(item)
@@ -327,7 +538,7 @@ class Aplicativo:
             )
 
         if validos:
-            mediana = sorted(validos)[len(validos) // 2] if len(validos) % 2 else sum(sorted(validos)[len(validos)//2-1:len(validos)//2+1]) / 2
+            mediana = median(validos)
             self.resumo_var.set(
                 f"{ativo.ticker}  |  Preço atual: R$ {ativo.preco:.2f}  |  "
                 f"Mediana dos tetos válidos: R$ {mediana:.2f}"
@@ -358,6 +569,7 @@ class Aplicativo:
     def _limpar_analise(self):
         for item in self.resultados_tabela.get_children():
             self.resultados_tabela.delete(item)
+        self.ativo_analisado = None
         self.resumo_var.set("Selecione um ativo na aba Carteira.")
         self.eixo_analise.clear()
         self.canvas_analise.draw()
@@ -369,8 +581,7 @@ class Aplicativo:
             tetos = sorted(r.teto for r in resultados if r.teto is not None)
             if not tetos:
                 continue
-            meio = len(tetos) // 2
-            mediana = tetos[meio] if len(tetos) % 2 else (tetos[meio - 1] + tetos[meio]) / 2
+            mediana = median(tetos)
             linhas.append((ativo.ticker, ativo.preco, mediana))
 
         self.eixo_comparacao.clear()

@@ -6,6 +6,7 @@ Abra este arquivo no IDLE e aperte F5.
 import json
 import math
 import statistics
+from pathlib import Path
 
 
 # --------------------------------------------------
@@ -14,13 +15,16 @@ import statistics
 # --------------------------------------------------
 
 class Ativo:
-    def __init__(self, ticker, tipo, preco, dividendos, lpa, vpa):
+    def __init__(self, ticker, tipo, preco, dividendos, lpa, vpa,
+                 dados_online=None, dividendos_anuais=True):
         self.ticker = ticker.upper()
         self.tipo = tipo.lower()
         self.preco = float(preco)
         self.dividendos = dividendos
         self.lpa = lpa
         self.vpa = vpa
+        self.dados_online = dados_online or {}
+        self.dividendos_anuais = dividendos_anuais
 
 
 # --------------------------------------------------
@@ -52,68 +56,49 @@ class Modelo:
 
 class Graham(Modelo):
     def calcular(self, ativo):
+        if ativo.tipo != "acao":
+            return Resultado("Graham", None, "Modelo destinado a ações", ativo.preco)
         if ativo.lpa is None or ativo.vpa is None:
             return Resultado("Graham", None, "precisa de LPA e VPA", ativo.preco)
-
         if ativo.lpa <= 0 or ativo.vpa <= 0:
             return Resultado("Graham", None, "LPA e VPA precisam ser positivos", ativo.preco)
-
         teto = math.sqrt(22.5 * ativo.lpa * ativo.vpa)
-
-        if teto < 0.3 * ativo.preco or teto > 3 * ativo.preco:
-            return Resultado("Graham", None, "teto fora do intervalo considerado realista", ativo.preco)
-
-        return Resultado("Graham", round(teto, 2), "", ativo.preco)
+        return Resultado("Graham", round(teto, 2), "LPA × VPA × 22,5 (raiz)", ativo.preco)
 
 
 class Bazin(Modelo):
+    def __init__(self, taxa=0.06):
+        self.taxa = taxa
+
     def calcular(self, ativo):
-        dividendos = [d for d in ativo.dividendos if 0 < d <= ativo.preco]
-
-        if len(dividendos) == 0:
+        if ativo.tipo not in ("acao", "fii"):
+            return Resultado("Bazin", None, "Não aplicado a ETFs", ativo.preco)
+        if not ativo.dividendos_anuais:
+            return Resultado("Bazin", None, "Revise os proventos: informe totais anuais", ativo.preco)
+        dividendos = ativo.dividendos
+        if not dividendos or not any(d > 0 for d in dividendos):
             return Resultado("Bazin", None, "não há dividendos utilizáveis", ativo.preco)
-
-        # Primeiro tenta usar todos os dividendos.
-        # Se o resultado ficar fora do intervalo, remove o mais distante da mediana.
-        while len(dividendos) > 0:
-            media = statistics.mean(dividendos)
-            teto = media / 0.06
-
-            if 0.3 * ativo.preco <= teto <= 3 * ativo.preco:
-                return Resultado("Bazin", round(teto, 2), "", ativo.preco)
-
-            if len(dividendos) == 1:
-                break
-
-            mediana = statistics.median(dividendos)
-            pior_dividendo = max(dividendos, key=lambda d: abs(d - mediana))
-            dividendos.remove(pior_dividendo)
-
-        return Resultado("Bazin", None, "teto fora do intervalo considerado realista", ativo.preco)
+        teto = statistics.mean(dividendos) / self.taxa
+        return Resultado("Bazin", round(teto, 2), f"Yield exigido: {self.taxa:.1%}", ativo.preco)
 
 
 class Gordon(Modelo):
+    def __init__(self, taxa=0.10, crescimento=0.03):
+        self.taxa = taxa
+        self.crescimento = crescimento
+
     def calcular(self, ativo):
-        dividendos = [d for d in ativo.dividendos if 0 < d <= ativo.preco]
-
-        if len(dividendos) == 0:
-            return Resultado("Gordon", None, "não há dividendos utilizáveis", ativo.preco)
-
-        taxa = 0.10
-        crescimento = 0.03
-        ultimo_dividendo = dividendos[-1]
-
-        # Se o teto ficar fora do intervalo, diminui o crescimento aos poucos.
-        while crescimento >= 0:
-            teto = ultimo_dividendo * (1 + crescimento) / (taxa - crescimento)
-
-            if 0.3 * ativo.preco <= teto <= 3 * ativo.preco:
-                return Resultado("Gordon", round(teto, 2),
-                                 f"crescimento usado: {crescimento:.0%}", ativo.preco)
-
-            crescimento = round(crescimento - 0.01, 2)
-
-        return Resultado("Gordon", None, "teto fora do intervalo considerado realista", ativo.preco)
+        if ativo.tipo not in ("acao", "fii"):
+            return Resultado("Gordon", None, "Não aplicado a ETFs", ativo.preco)
+        if not ativo.dividendos_anuais:
+            return Resultado("Gordon", None, "Revise os proventos: informe totais anuais", ativo.preco)
+        if not ativo.dividendos or ativo.dividendos[-1] <= 0:
+            return Resultado("Gordon", None, "Sem provento anual recente positivo", ativo.preco)
+        if self.taxa <= self.crescimento or self.crescimento <= -1:
+            return Resultado("Gordon", None, "Taxa deve ser maior que crescimento", ativo.preco)
+        teto = ativo.dividendos[-1] * (1 + self.crescimento) / (self.taxa - self.crescimento)
+        nota = f"Retorno: {self.taxa:.1%} | Crescimento: {self.crescimento:.1%}"
+        return Resultado("Gordon", round(teto, 2), nota, ativo.preco)
 
 
 # --------------------------------------------------
@@ -176,7 +161,9 @@ class Carteira:
                 item["preco"],
                 item["dividendos"],
                 item["lpa"],
-                item["vpa"]
+                item["vpa"],
+                item.get("dados_online"),
+                item.get("dividendos_anuais", not item["dividendos"])
             )
             ativos.append(ativo)
 
@@ -205,11 +192,19 @@ class Carteira:
                 "preco": a.preco,
                 "dividendos": a.dividendos,
                 "lpa": a.lpa,
-                "vpa": a.vpa
+                "vpa": a.vpa,
+                "dados_online": a.dados_online,
+                "dividendos_anuais": a.dividendos_anuais
             })
 
-        with open(self.arquivo, "w", encoding="utf-8") as arquivo:
-            json.dump(dados, arquivo, indent=4, ensure_ascii=False)
+        self._gravar(dados)
+
+    def _gravar(self, dados):
+        caminho = Path(self.arquivo)
+        temporario = caminho.with_suffix(caminho.suffix + ".tmp")
+        with temporario.open("w", encoding="utf-8") as arquivo:
+            json.dump(dados, arquivo, indent=4, ensure_ascii=False, allow_nan=False)
+        temporario.replace(caminho)
 
     def buscar(self, ticker):
         ativos = self.carregar()
@@ -243,11 +238,12 @@ class Carteira:
                 "preco": a.preco,
                 "dividendos": a.dividendos,
                 "lpa": a.lpa,
-                "vpa": a.vpa
+                "vpa": a.vpa,
+                "dados_online": a.dados_online,
+                "dividendos_anuais": a.dividendos_anuais
             })
 
-        with open(self.arquivo, "w", encoding="utf-8") as arquivo:
-            json.dump(dados, arquivo, indent=4, ensure_ascii=False)
+        self._gravar(dados)
 
         return True
 
@@ -263,7 +259,7 @@ def cadastrar_ativo():
     preco = float(input("Preço atual: ").replace(",", "."))
 
     texto_dividendos = input(
-        "Dividendos, do mais antigo ao mais recente, separados por ponto e vírgula: "
+        "Dividendos TOTAIS de cada ano, do mais antigo ao recente, separados por ponto e vírgula: "
     )
 
     dividendos = []

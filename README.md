@@ -1,51 +1,77 @@
 # Calculadora de Preço Teto
 
-Aplicativo desktop em Python para cadastrar ativos, executar modelos de preço-teto e comparar resultados em gráficos.
+Aplicativo desktop em Python para estudar ativos da B3, consultar dados online,
+estimar preços-teto e comparar resultados. Tkinter + Matplotlib + yfinance.
 
-## Executar
+## Rodar no Windows / IDLE
 
-Requer Python 3.10 ou superior.
+1. Baixe a branch `feat/base-calculadora-preco-teto` e extraia o ZIP.
+2. Se já cadastrou ativos, copie o seu `carteira.json` antigo para a nova pasta.
+3. No Shell do IDLE, execute **uma linha de cada vez**:
 
-Windows (PowerShell):
-```powershell
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-python app.py
-```
+   ```python
+   import sys, subprocess
+   ```
+   ```python
+   subprocess.check_call([sys.executable, "-m", "pip", "install", "matplotlib", "yfinance"])
+   ```
 
-Linux/macOS:
+4. Abra `app.py` no IDLE e pressione F5.
+
+Alternativamente, no terminal da pasta: `python -m pip install -r requirements.txt`
+e `python app.py`.
+
+## Como usar
+
+- **Cadastro**: digite um ticker brasileiro (ex.: BBDC4, MXRF11 ou IVVB11),
+  clique em **Buscar online**, revise os campos, selecione o tipo do ativo
+  (especialmente os tickers terminados em 11) e clique em **Salvar ativo**.
+- **Carteira**: edite, analise, remova ou busque uma atualização de um ativo salvo.
+  Uma consulta não modifica o JSON até o usuário confirmar o salvamento.
+- **Análise**: resultados dos modelos e gráfico. **Histórico e indicadores**
+  mostra o último preço diário de cada mês, os proventos anuais e os
+  indicadores da última consulta.
+- **Comparar**: compara as medianas das estimativas válidas.
+- **Ver relatórios** no cadastro: busca Balanço, DRE e Fluxo de Caixa anuais
+  disponíveis no Yahoo Finance e permite exportar CSV.
+
+## Arquivos
+
+- `app.py`: interface e interação com a coleta online.
+- `api.py`: coleta, normalização e validação de dados do Yahoo Finance.
+- `calculadora.py`: classes, modelos e persistência.
+- `carteira.json`: dados locais, criado automaticamente. Não envie ao GitHub.
+- `tests/`: testes de cálculo, JSON e coleta com dados simulados.
+
+## Fontes e premissas
+
+O [yfinance](https://github.com/ranaroussi/yfinance) é uma biblioteca não
+oficial para fins pessoais/educacionais. Não redistribua dados coletados sem
+verificar os direitos de uso. Não exige chave. Pode apresentar falhas ou dados
+incompletos, principalmente para FIIs. A coleta usa o último preço diário
+disponível (não uma cotação em tempo real); a fonte e a data aparecem na GUI.
+Os relatórios estruturados do Yahoo Finance **não** são documentos oficiais.
+Confira números relevantes no [portal de dados abertos da CVM](https://dados.cvm.gov.br/).
+
+Para os modelos com taxa anual, os proventos informados são **totais de 12 meses
+por ação/cota**, não pagamentos individuais. Na consulta, são agregados até
+três períodos anuais completos não sobrepostos, terminando na data do último
+preço disponível. Valores antigos do JSON permanecem guardados, mas os
+modelos de proventos exigem confirmação de periodicidade ao editar/salvar.
+Se a fonte não informar um dado, o formulário permite revisão manual.
+
+Graham é aplicado somente a ações; Bazin (yield de 6%) e Gordon (retorno de
+10% e crescimento de 3%) são estimativas experimentais de renda de ações e
+FIIs, não validação de qualidade financeira. As taxas são premissas fixas
+iniciais. ETFs ainda não possuem modelo de valuation próprio. Removemos
+limites artificiais vinculados à cotação que distorciam os resultados.
+A mediana não é garantia de preço justo nem indicação de compra.
+
+## Testes
+
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-python app.py
+python -m unittest discover -s tests -v
 ```
 
-A interface usa Tkinter (incluído nas distribuições comuns do Python) e Matplotlib para os gráficos.
-
-## Organização atual
-
-- `calculadora.py`: classes de ativos, modelos, cálculos e armazenamento JSON.
-- `app.py`: interface gráfica desktop.
-- `requirements.txt`: dependências externas.
-- `carteira.json`: criado automaticamente ao salvar o primeiro ativo.
-
-## Funcionalidades da interface
-
-- Cadastrar, editar e remover ativos.
-- Guardar dados localmente em JSON.
-- Analisar um ativo pelos modelos disponíveis.
-- Visualizar preço atual contra os preços-teto calculados.
-- Comparar ativos pela mediana dos tetos válidos.
-
-## Observações
-
-Os cálculos dependem dos dados informados manualmente e das premissas dos modelos existentes em `calculadora.py`. Um preço-teto não é previsão nem recomendação automática de compra. Confira os dados, as premissas e a adequação de cada modelo ao tipo de ativo.
-
-## Próximas etapas técnicas
-
-1. Separar modelos, domínio, persistência e interface em módulos independentes.
-2. Criar testes automatizados para cada fórmula e regra de elegibilidade.
-3. Guardar histórico de cotações e premissas sem perder dados anteriores.
-4. Desenvolver o coletor de dados como componente separado da interface e dos cálculos.
+Os testes de coleta simulam respostas e não exigem acesso ao Yahoo. A consulta
+real depende da conexão e da disponibilidade do provedor.
