@@ -1,7 +1,7 @@
 # Calculadora de Preço Teto
 
 Aplicativo desktop em Python para estudar ativos da B3, consultar dados online,
-estimar preços-teto e comparar resultados. Tkinter + Matplotlib + yfinance.
+estimar preços-teto e comparar resultados. Tkinter + Matplotlib + yfinance + brapi.
 
 ## Rodar no Windows / IDLE
 
@@ -32,15 +32,20 @@ e `python app.py`.
   mostra o último preço diário de cada mês, os proventos anuais e os
   indicadores da última consulta.
 - **Comparar**: compara as medianas das estimativas válidas.
+- **Fórmulas**: permite ativar ou desativar Graham, Bazin e Gordon e alterar a
+  constante K, o yield exigido, o retorno exigido e o crescimento. As escolhas
+  ficam em `parametros.json`.
 - **Ver relatórios** no cadastro: busca Balanço, DRE e Fluxo de Caixa anuais
   disponíveis no Yahoo Finance e permite exportar CSV.
 
 ## Arquivos
 
 - `app.py`: interface e interação com a coleta online.
-- `api.py`: coleta, normalização e validação de dados do Yahoo Finance.
+- `api.py`: coleta, normalização e validação de dados. Usa Yahoo Finance e tenta
+  a brapi como fallback para cotação e indicadores básicos.
 - `calculadora.py`: classes, modelos e persistência.
 - `carteira.json`: dados locais, criado automaticamente. Não envie ao GitHub.
+- `parametros.json`: premissas escolhidas na aba Fórmulas.
 - `tests/`: testes de cálculo, JSON e coleta com dados simulados.
 
 ## Fontes e premissas
@@ -50,6 +55,9 @@ oficial para fins pessoais/educacionais. Não redistribua dados coletados sem
 verificar os direitos de uso. Não exige chave. Pode apresentar falhas ou dados
 incompletos, principalmente para FIIs. A coleta usa o último preço diário
 disponível (não uma cotação em tempo real); a fonte e a data aparecem na GUI.
+Quando o Yahoo não responder, a aplicação tenta a [brapi](https://brapi.dev/),
+que pode retornar cotação e alguns indicadores, mas não substitui os relatórios
+oficiais nem garante dividendos históricos completos.
 Os relatórios estruturados do Yahoo Finance **não** são documentos oficiais.
 Confira números relevantes no [portal de dados abertos da CVM](https://dados.cvm.gov.br/).
 
