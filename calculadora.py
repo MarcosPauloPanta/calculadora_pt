@@ -104,6 +104,27 @@ class Gordon(Modelo):
         return Resultado("Gordon", round(teto, 2), nota, ativo.preco)
 
 
+class ProjecaoDividendos(Modelo):
+    """Projeta o último dividendo e aplica uma margem de segurança."""
+    def __init__(self, taxa=0.10, crescimento=0.05, anos=5, margem=0.20):
+        self.taxa = taxa
+        self.crescimento = crescimento
+        self.anos = anos
+        self.margem = margem
+
+    def calcular(self, ativo):
+        if ativo.tipo not in ("acao", "fii"):
+            return Resultado("Projeção", None, "Aplicado a ações e FIIs", ativo.preco)
+        if not ativo.dividendos_anuais or not ativo.dividendos or ativo.dividendos[-1] <= 0:
+            return Resultado("Projeção", None, "Precisa do último dividendo anual", ativo.preco)
+        if self.taxa <= self.crescimento or self.crescimento <= -1 or self.anos <= 0:
+            return Resultado("Projeção", None, "Revise retorno, crescimento e anos", ativo.preco)
+        futuro = ativo.dividendos[-1] * (1 + self.crescimento) ** self.anos
+        teto = futuro / (self.taxa - self.crescimento) * (1 - self.margem)
+        nota = f"{self.anos:g} anos | crescimento {self.crescimento:.1%} | margem {self.margem:.1%}"
+        return Resultado("Projeção", round(teto, 2), nota, ativo.preco)
+
+
 # --------------------------------------------------
 # 4. CALCULADORA
 # Executa todos os modelos.
@@ -120,6 +141,11 @@ class Calculadora:
             "bazin_taxa": float(configuracao.get("bazin_taxa", 0.06)),
             "gordon_taxa": float(configuracao.get("gordon_taxa", 0.10)),
             "gordon_crescimento": float(configuracao.get("gordon_crescimento", 0.03)),
+            "projecao_ativa": bool(configuracao.get("projecao_ativa", True)),
+            "projecao_taxa": float(configuracao.get("projecao_taxa", 0.10)),
+            "projecao_crescimento": float(configuracao.get("projecao_crescimento", 0.05)),
+            "projecao_anos": float(configuracao.get("projecao_anos", 5)),
+            "projecao_margem": float(configuracao.get("projecao_margem", 0.20)),
         }
         self._montar_modelos()
 
@@ -132,6 +158,8 @@ class Calculadora:
             self.modelos.append(Bazin(c["bazin_taxa"]))
         if c["gordon_ativo"]:
             self.modelos.append(Gordon(c["gordon_taxa"], c["gordon_crescimento"]))
+        if c["projecao_ativa"]:
+            self.modelos.append(ProjecaoDividendos(c["projecao_taxa"], c["projecao_crescimento"], c["projecao_anos"], c["projecao_margem"]))
 
     def atualizar_configuracao(self, configuracao):
         self.configuracao.update(configuracao)
