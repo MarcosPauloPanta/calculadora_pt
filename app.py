@@ -18,8 +18,8 @@ class Aplicativo:
     def __init__(self, raiz):
         self.raiz = raiz
         self.raiz.title("Calculadora de Preço Teto")
-        self.raiz.geometry("1180x760")
-        self.raiz.minsize(960, 620)
+        self.raiz.geometry("1050x700")
+        self.raiz.minsize(850, 580)
 
         self.carteira = Carteira("carteira.json")
         self.calculadora = Calculadora()
@@ -35,19 +35,41 @@ class Aplicativo:
             estilo.theme_use("clam")
         except tk.TclError:
             pass
-        estilo.configure("Treeview", rowheight=27)
-        estilo.configure("Treeview.Heading", font=("Segoe UI", 9, "bold"))
-        estilo.configure("TButton", padding=(9, 6))
-        estilo.configure("Titulo.TLabel", font=("Segoe UI", 17, "bold"))
-        estilo.configure("Subtitulo.TLabel", font=("Segoe UI", 10))
+        # Paleta centralizada: altere aqui as cores da interface.
+        fundo = "#F5F6FA"
+        texto = "#182335"
+        azul = "#2563EB"
+        self.raiz.configure(bg=fundo)
+        estilo.configure(".", font=("Segoe UI", 11), background=fundo, foreground=texto)
+        estilo.configure("TFrame", background=fundo)
+        estilo.configure("TLabel", background=fundo)
+        estilo.configure("Treeview", rowheight=40, background="white",
+                         fieldbackground="white", borderwidth=0)
+        estilo.configure("Treeview.Heading", font=("Segoe UI", 10, "bold"),
+                         background="#E8EDF5", relief="flat", padding=10)
+        estilo.map("Treeview", background=[("selected", "#DBEAFE")],
+                   foreground=[("selected", texto)])
+        estilo.configure("TButton", padding=(14, 10), relief="flat",
+                         background="#E8EDF5", borderwidth=0)
+        estilo.map("TButton", background=[("active", "#D8E2F0")])
+        estilo.configure("Principal.TButton", background=azul, foreground="white")
+        estilo.map("Principal.TButton", background=[("active", "#1D4ED8")])
+        estilo.configure("TEntry", padding=8, fieldbackground="white")
+        estilo.configure("TCombobox", padding=8)
+        estilo.configure("TNotebook", borderwidth=0, background=fundo)
+        estilo.configure("TNotebook.Tab", padding=(22, 12), background=fundo)
+        estilo.map("TNotebook.Tab", background=[("selected", "#DBEAFE")],
+                   foreground=[("selected", azul)])
+        estilo.configure("Titulo.TLabel", font=("Segoe UI", 19, "bold"))
+        estilo.configure("Subtitulo.TLabel", font=("Segoe UI", 10), foreground="#64748B")
 
     def _montar_interface(self):
         topo = ttk.Frame(self.raiz, padding=(18, 14))
         topo.pack(fill="x")
-        ttk.Label(topo, text="Calculadora de Preço Teto", style="Titulo.TLabel").pack(anchor="w")
+        ttk.Label(topo, text="Preço teto", style="Titulo.TLabel").pack(anchor="w")
         ttk.Label(
             topo,
-            text="Cadastre ativos, analise os modelos e compare os resultados.",
+            text="Sua carteira, seus cálculos.",
             style="Subtitulo.TLabel",
         ).pack(anchor="w", pady=(3, 0))
 
@@ -60,9 +82,9 @@ class Aplicativo:
         self.aba_comparacao = ttk.Frame(self.abas, padding=12)
 
         self.abas.add(self.aba_carteira, text="Carteira")
-        self.abas.add(self.aba_cadastro, text="Cadastrar / editar")
+        self.abas.add(self.aba_cadastro, text="Cadastro")
         self.abas.add(self.aba_analise, text="Análise")
-        self.abas.add(self.aba_comparacao, text="Comparação")
+        self.abas.add(self.aba_comparacao, text="Comparar")
 
         self._montar_aba_carteira()
         self._montar_aba_cadastro()
@@ -72,13 +94,13 @@ class Aplicativo:
     def _montar_aba_carteira(self):
         barra = ttk.Frame(self.aba_carteira)
         barra.pack(fill="x", pady=(0, 10))
-        ttk.Label(barra, text="Ativos salvos", style="Titulo.TLabel").pack(side="left")
+        ttk.Label(barra, text="Minha carteira", style="Titulo.TLabel").pack(side="left")
         ttk.Button(barra, text="Atualizar lista", command=self.atualizar_carteira).pack(side="right")
-        ttk.Button(barra, text="Novo ativo", command=self.novo_ativo).pack(side="right", padx=6)
+        ttk.Button(barra, text="+ Novo ativo", style="Principal.TButton", command=self.novo_ativo).pack(side="right", padx=6)
 
         colunas = ("ticker", "tipo", "preco", "dividendos")
         self.tabela = ttk.Treeview(self.aba_carteira, columns=colunas, show="headings", height=15)
-        titulos = {"ticker": "Ticker", "tipo": "Tipo", "preco": "Preço atual", "dividendos": "Nº de registros de dividendos"}
+        titulos = {"ticker": "Ticker", "tipo": "Tipo", "preco": "Preço atual", "dividendos": "Dividendos registrados"}
         larguras = {"ticker": 130, "tipo": 130, "preco": 150, "dividendos": 220}
         for coluna in colunas:
             self.tabela.heading(coluna, text=titulos[coluna])
@@ -88,9 +110,9 @@ class Aplicativo:
 
         rodape = ttk.Frame(self.aba_carteira)
         rodape.pack(fill="x", pady=(10, 0))
-        ttk.Button(rodape, text="Analisar selecionado", command=self.analisar_selecionado).pack(side="left")
-        ttk.Button(rodape, text="Editar selecionado", command=self.editar_selecionado).pack(side="left", padx=6)
-        ttk.Button(rodape, text="Remover selecionado", command=self.remover_selecionado).pack(side="left")
+        ttk.Button(rodape, text="Analisar", style="Principal.TButton", command=self.analisar_selecionado).pack(side="left")
+        ttk.Button(rodape, text="Editar", command=self.editar_selecionado).pack(side="left", padx=6)
+        ttk.Button(rodape, text="Remover", command=self.remover_selecionado).pack(side="left")
 
     def _montar_aba_cadastro(self):
         ttk.Label(self.aba_cadastro, text="Dados do ativo", style="Titulo.TLabel").grid(
@@ -127,7 +149,7 @@ class Aplicativo:
 
         botoes = ttk.Frame(self.aba_cadastro)
         botoes.grid(row=8, column=0, columnspan=2, sticky="w")
-        ttk.Button(botoes, text="Salvar ativo", command=self.salvar_ativo).pack(side="left")
+        ttk.Button(botoes, text="Salvar ativo", style="Principal.TButton", command=self.salvar_ativo).pack(side="left")
         ttk.Button(botoes, text="Limpar", command=self.limpar_formulario).pack(side="left", padx=6)
 
     def _montar_aba_analise(self):
@@ -157,7 +179,7 @@ class Aplicativo:
         ).pack(anchor="w", pady=(4, 10))
         barra = ttk.Frame(self.aba_comparacao)
         barra.pack(fill="x", pady=(0, 8))
-        ttk.Button(barra, text="Gerar comparação", command=self.gerar_comparacao).pack(side="left")
+        ttk.Button(barra, text="Gerar comparação", style="Principal.TButton", command=self.gerar_comparacao).pack(side="left")
         self.figura_comparacao = Figure(figsize=(8, 4.5), dpi=100)
         self.eixo_comparacao = self.figura_comparacao.add_subplot(111)
         self.canvas_comparacao = FigureCanvasTkAgg(self.figura_comparacao, master=self.aba_comparacao)
@@ -314,12 +336,13 @@ class Aplicativo:
             self.resumo_var.set(f"{ativo.ticker}  |  Preço atual: R$ {ativo.preco:.2f}  |  Nenhum modelo retornou preço-teto válido.")
 
         self.eixo_analise.clear()
+        self.eixo_analise.set_axis_on()
         nomes = [r.nome for r in resultados if r.teto is not None]
         tetos = [r.teto for r in resultados if r.teto is not None]
         if tetos:
             posicoes = list(range(len(tetos)))
-            self.eixo_analise.bar(posicoes, tetos, label="Preço teto")
-            self.eixo_analise.axhline(ativo.preco, linestyle="--", label="Preço atual")
+            self.eixo_analise.bar(posicoes, tetos, label="Preço teto", color="#2563EB")
+            self.eixo_analise.axhline(ativo.preco, linestyle="--", label="Preço atual", color="#64748B")
             self.eixo_analise.set_xticks(posicoes, nomes)
             self.eixo_analise.set_ylabel("Preço (R$)")
             self.eixo_analise.set_title(f"{ativo.ticker}: preço atual x preços-teto")
@@ -351,6 +374,7 @@ class Aplicativo:
             linhas.append((ativo.ticker, ativo.preco, mediana))
 
         self.eixo_comparacao.clear()
+        self.eixo_comparacao.set_axis_on()
         if not linhas:
             self.eixo_comparacao.text(0.5, 0.5, "Não há ativos com modelos válidos.", ha="center", va="center")
             self.eixo_comparacao.set_axis_off()
@@ -360,8 +384,8 @@ class Aplicativo:
             tetos = [linha[2] for linha in linhas]
             posicoes = list(range(len(nomes)))
             largura = 0.38
-            self.eixo_comparacao.bar([p - largura / 2 for p in posicoes], precos, largura, label="Preço atual")
-            self.eixo_comparacao.bar([p + largura / 2 for p in posicoes], tetos, largura, label="Mediana dos tetos")
+            self.eixo_comparacao.bar([p - largura / 2 for p in posicoes], precos, largura, label="Preço atual", color="#94A3B8")
+            self.eixo_comparacao.bar([p + largura / 2 for p in posicoes], tetos, largura, label="Mediana dos tetos", color="#2563EB")
             self.eixo_comparacao.set_xticks(posicoes, nomes, rotation=35, ha="right")
             self.eixo_comparacao.set_ylabel("Preço (R$)")
             self.eixo_comparacao.set_title("Preço atual x mediana dos preços-teto")
