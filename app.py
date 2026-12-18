@@ -127,6 +127,7 @@ class Aplicativo:
             ("graham_ativo", "Usar Graham", c["graham_ativo"]),
             ("bazin_ativo", "Usar Bazin", c["bazin_ativo"]),
             ("gordon_ativo", "Usar Gordon", c["gordon_ativo"]),
+            ("projecao_ativa", "Usar projeção futura", c["projecao_ativa"]),
         ):
             variavel = tk.BooleanVar(value=valor)
             self.formulas[chave] = variavel
@@ -137,6 +138,10 @@ class Aplicativo:
             ("bazin_taxa", "Bazin: yield exigido (%)", c["bazin_taxa"] * 100),
             ("gordon_taxa", "Gordon: retorno exigido (%)", c["gordon_taxa"] * 100),
             ("gordon_crescimento", "Gordon: crescimento (%)", c["gordon_crescimento"] * 100),
+            ("projecao_taxa", "Projeção: retorno exigido (%)", c["projecao_taxa"] * 100),
+            ("projecao_crescimento", "Projeção: crescimento anual (%)", c["projecao_crescimento"] * 100),
+            ("projecao_anos", "Projeção: horizonte (anos)", c["projecao_anos"]),
+            ("projecao_margem", "Projeção: margem de segurança (%)", c["projecao_margem"] * 100),
         ]
         for linha, (chave, texto, valor) in enumerate(campos, start=1):
             ttk.Label(quadro, text=texto).grid(row=linha, column=1, sticky="w", padx=(35, 10), pady=5)
@@ -144,7 +149,7 @@ class Aplicativo:
             entrada.insert(0, str(valor).replace(".", ","))
             entrada.grid(row=linha, column=2, pady=5)
             self.formulas[chave] = entrada
-        ttk.Label(self.aba_parametros, text="Graham usa √(K × LPA × VPA). Bazin usa dividendos médios ÷ yield exigido. Gordon usa o último dividendo, crescimento e retorno exigido.", wraplength=760, style="Subtitulo.TLabel").pack(anchor="w", pady=(12, 0))
+        ttk.Label(self.aba_parametros, text="Fórmulas: Graham = √(K × LPA × VPA). Bazin = dividendos médios ÷ yield. Gordon = D₁ ÷ (retorno − crescimento). Projeção = dividendo futuro ÷ (retorno − crescimento) × (1 − margem de segurança).", wraplength=760, style="Subtitulo.TLabel").pack(anchor="w", pady=(12, 0))
         ttk.Button(self.aba_parametros, text="Aplicar escolhas", style="Principal.TButton", command=self.aplicar_parametros).pack(anchor="w", pady=18)
         self.status_parametros = tk.StringVar(value="")
         ttk.Label(self.aba_parametros, textvariable=self.status_parametros, style="Subtitulo.TLabel").pack(anchor="w")
@@ -161,12 +166,21 @@ class Aplicativo:
                 "bazin_taxa": numero("bazin_taxa") / 100,
                 "gordon_taxa": numero("gordon_taxa") / 100,
                 "gordon_crescimento": numero("gordon_crescimento") / 100,
+                "projecao_ativa": self.formulas["projecao_ativa"].get(),
+                "projecao_taxa": numero("projecao_taxa") / 100,
+                "projecao_crescimento": numero("projecao_crescimento") / 100,
+                "projecao_anos": numero("projecao_anos"),
+                "projecao_margem": numero("projecao_margem") / 100,
             }
             if configuracao["graham_k"] <= 0 or configuracao["bazin_taxa"] <= 0:
                 raise ValueError("K e a taxa do Bazin precisam ser maiores que zero.")
             if configuracao["gordon_taxa"] <= configuracao["gordon_crescimento"]:
                 raise ValueError("No Gordon, o retorno exigido precisa ser maior que o crescimento.")
-            if not any(configuracao[k] for k in ("graham_ativo", "bazin_ativo", "gordon_ativo")):
+            if configuracao["projecao_taxa"] <= configuracao["projecao_crescimento"] or configuracao["projecao_anos"] <= 0:
+                raise ValueError("Na projeção, o retorno deve superar o crescimento e os anos devem ser positivos.")
+            if not 0 <= configuracao["projecao_margem"] < 1:
+                raise ValueError("A margem de segurança deve ficar entre 0% e 100%.")
+            if not any(configuracao[k] for k in ("graham_ativo", "bazin_ativo", "gordon_ativo", "projecao_ativa")):
                 raise ValueError("Escolha pelo menos um modelo.")
             self.parametros = configuracao
             self.calculadora.atualizar_configuracao(configuracao)
